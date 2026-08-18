@@ -1,0 +1,148 @@
+# FinOps Dashboard
+
+Open-source, provider-agnostic cloud cost visibility and allocation, built on the
+[FOCUS](https://focus.finops.org/focus-specification/) specification.
+
+AWS first — but every screen reads FOCUS rows and nothing else, so adding Azure is
+writing one adapter, not rewriting the dashboard.
+
+> **Status: milestone 1.** The dashboard runs on a generated dataset. No cloud
+> provider is connected yet — that lands in M2. See [PLAN.md](PLAN.md).
+
+---
+
+## Why this exists
+
+Cloud cost tooling splits three ways: cloud-native consoles that are free and siloed,
+commercial platforms priced for the enterprise and opaque about how they derive a
+number, and point tools that cover one narrow slice. There is no widely-adopted,
+provider-neutral FinOps tool a platform team can deploy in minutes, read the source
+of, and extend.
+
+Three decisions distinguish this one:
+
+**Effective cost is the default, not unblended.** Unblended cost charges a reserved
+instance's full on-demand rate to whoever ran it and books the discount somewhere
+else — so every team covered by a commitment looks more expensive than it is, and the
+team that bought the commitment looks impossibly cheap. This dashboard defaults to
+FOCUS `EffectiveCost` (AWS `NetAmortizedCost`), which puts the discount on the
+workload that consumed it. In the seeded dataset, RDS shows **$37.5k effective against
+$8.8k billed** — an unblended dashboard would tell that team they cost a quarter of
+what they actually consume.
+
+**Unallocated cost is shown, never spread.** Silently distributing untagged spend
+across teams makes a report reconcile while destroying the one signal that would have
+fixed it. The gap between allocated and billed *is* the tagging backlog, and it has
+its own line on every allocation view.
+
+**Coverage is measured in money.** A thousand untagged Lambda functions costing $4
+matter less than one untagged database costing $9,000. Ranking by resource count
+sends people to clean the cheapest corner of the estate first.
+
+## Quick start
+
+Requires [Bun](https://bun.sh) and Node 20+. No AWS account, no credentials.
+
+```bash
+bun install
+bun run dev        # builds the seed database, then starts the dev server
+```
+
+Open <http://localhost:3000>. The seed step generates ~111,000 synthetic FOCUS 1.2
+charge records spanning 13 months — four accounts, twenty-two services, realistic
+weekly seasonality, deliberate cost anomalies, and imperfect tag coverage.
+
+```bash
+bun run check      # typecheck + lint + tests
+bun run seed       # regenerate the dataset on its own
+```
+
+## Architecture
+
+```
+app/                  Next.js App Router — dashboard + MCP endpoint
+packages/focus/       FOCUS 1.2 schema, types, validators   ← the only cost vocabulary
+packages/core/        Allocation engine — provider-blind
+packages/store/       CostStore interface + libSQL driver
+packages/seed/        Synthetic dataset generator
+```
+
+**FOCUS is the only internal cost schema.** Adapters translate *into* it. Nothing
+downstream knows what a "Linked Account" or a "Subscription" is — it sees
+`SubAccountId`. That is what makes provider extension a bounded task rather than a
+rewrite, and the claim is enforced rather than asserted: `app/` may not import a
+provider package, and the Azure adapter has to merge with zero UI changes.
+
+**Seed mode is permanent.** It is not a placeholder that disappears once AWS is
+wired up — it stays the contributor and demo path, so the project can be developed
+and reviewed without anyone needing a cloud account.
+
+### Storage: SQLite now, libSQL later
+
+Vercel functions have no persistent filesystem — each invocation gets its own
+ephemeral `/tmp`, so a SQLite file written at runtime is lost. A read-only `.db`
+shipped *inside the build artifact* is a supported pattern and is exactly what a
+seeded phase needs. libSQL speaks the same dialect over HTTP, so moving to a writable
+hosted database is a connection-string change behind `CostStore`, not a query rewrite.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `FINOPS_DATABASE_URL` | `file:./data/finops.db` | libSQL connection string |
+| `FINOPS_DATABASE_AUTH_TOKEN` | — | Turso auth token, when hosted |
+
+## MCP
+
+The dashboard exposes an MCP server at `/api/mcp` over Streamable HTTP, backed by the
+same core the UI uses — so the tools are provider-agnostic from day one.
+
+```json
+{ "finops": { "url": "http://localhost:3000/api/mcp" } }
+```
+
+| Tool | Purpose |
+|---|---|
+| `finops_query_costs` | FOCUS query: metric, grain, group-by, date range |
+| `finops_list_dimensions` | Enumerate values for a dimension, ranked by cost |
+| `finops_get_allocation` | Showback by tag, with shared-cost strategies |
+| `finops_tag_coverage` | Cost-weighted tag compliance and worst offenders |
+| `finops_explain_change` | Attribute a period-over-period delta |
+| `finops_list_anomalies` | Detected spikes with estimated impact |
+| `finops_list_budgets` | Actuals vs. plan with a run-rate projection |
+| `finops_list_connections` | Providers configured, and data provenance |
+
+Resources: `focus://schema/1.2`, `finops://connections`.
+Prompts: `cost-spike-investigation`, `monthly-finops-review`.
+
+`finops_list_connections` reports whether the server is running on synthetic data, and
+the server instructions tell agents to check it before presenting figures as
+authoritative.
+
+## Security posture
+
+No cloud credential is ever stored. When AWS lands in M2, this deployment's Vercel
+OIDC token is exchanged for short-lived STS credentials via
+`sts:AssumeRoleWithWebIdentity`, then chained into member accounts with a
+per-installation `ExternalId`.
+
+The published IAM policy contains only `Get*`, `List*`, `Describe*` and `View*`
+actions, and CI fails the build if that stops being true. This tool surfaces
+recommendations; it never modifies a cloud resource, never buys a commitment, and
+never asks for a permission that would let it.
+
+## Accessibility
+
+The categorical palette is validated, not eyeballed: it clears the lightness band,
+chroma floor, adjacent-pair colour-vision-deficiency separation, and normal-vision
+floor against both the light and dark surfaces. Dark mode is a separately stepped
+palette, not an inversion. Every chart ships a legend and a table view, so no value is
+reachable only through colour.
+
+## Contributing
+
+See [PLAN.md](PLAN.md) for the roadmap and the open questions. Local development
+requires no cloud account — that is deliberate, and the single biggest lever on
+whether anyone contributes.
+
+## License
+
+Apache-2.0.

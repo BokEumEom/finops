@@ -1,0 +1,17 @@
+{
+  "name": "@finops/seed",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "bun run src/build.ts"
+  },
+  "dependencies": {
+    "@finops/focus": "workspace:*",
+    "@finops/store": "workspace:*"
+  }
+}

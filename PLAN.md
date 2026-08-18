@@ -1,0 +1,487 @@
+# FinOps Dashboard — Implementation Plan
+
+> An open-source, provider-agnostic FinOps dashboard. Screens first, AWS next,
+> built so that Azure and GCP are adapters rather than rewrites.
+
+| | |
+| --- | --- |
+| **Status** | Draft — accepting feedback |
+| **Owner** | @bokeum |
+| **License (proposed)** | Apache-2.0 |
+| **Last updated** | 2026-08-18 |
+| **Canonical data model** | [FOCUS 1.2](https://focus.finops.org/focus-specification/) (ingest), 1.3/1.4 semantics tracked |
+| **Primary deploy target** | Vercel (GitHub push → auto-deploy, owned by @bokeum) |
+| **Stack** | Next.js App Router · TypeScript · SQLite → libSQL |
+
+---
+
+## 1. Problem
+
+Cloud cost tooling splits into three unsatisfying buckets:
+
+1. **Cloud-native consoles** (AWS Cost Explorer, Azure Cost Management) — free and
+   accurate, but siloed per provider, weak at allocation, and impossible to embed
+   into an engineering team's own workflow.
+2. **Commercial FinOps platforms** (CloudZero, Finout, Apptio Cloudability) — powerful,
+   but priced for the enterprise and opaque about how numbers are derived.
+3. **Point OSS tools** (Kubecost, Infracost) — excellent within a narrow slice
+   (Kubernetes, IaC preview) but not a general FinOps practice surface.
+
+There is no widely-adopted, provider-neutral FinOps tool that a platform team can
+deploy in minutes, read the source of, and extend.
+
+## 2. What practitioners actually need
+
+Woowa Brothers published a [three-year account of running FinOps in
+production](https://techblog.woowahan.com/22855/). Four findings from it are load-bearing
+for this design, and each one contradicts how a naive cost dashboard gets built:
+
+| Finding | What it changes here |
+| --- | --- |
+| **Net Amortized cost — not Unblended — is the correct allocation basis.** Unblended misattributes every RI/SP-covered instance; Net Amortized spreads commitment discounts onto the services that benefited and includes EDP discounts. | FOCUS `EffectiveCost` is our **default metric**, with `BilledCost` available as an explicit toggle. Getting this wrong makes every allocation number wrong. |
+| **Unit economics beat absolute cost targets.** Cost per order, cost per request, and cloud spend ÷ revenue motivate engineers; "cut 10%" does not. | A unit-economics surface is a first-class milestone (M5), not a nice-to-have. It needs a business-metric input, so it gets its own design. |
+| **Org hierarchy belongs in a CMDB, not in resource tags.** They tag Service/Role/Zone and join to organizational data separately, because tags drift and orgs reorganize. | Allocation resolves through a **mapping layer** (tag → entity → org unit) that is versioned and effective-dated, rather than grouping directly by raw tag value. |
+| **CUR lags ~3 days; they built ~10-minute anomaly detection by polling APIs directly.** | Independent confirmation of the two-plane design: a live API plane is not a convenience, it is the only way anomaly detection is useful. |
+
+Also adopted: their bar of **90%+ tagging compliance enforced by automated validation**
+becomes our tag-coverage target, and their framing — *make cost visible to engineers
+the way an electricity meter changes household behaviour* — is the product's north star.
+
+## 3. Goals
+
+| # | Goal | How we'll know it's met |
+| --- | --- | --- |
+| G1 | Working, explorable screens before any cloud credential exists | Deployed Vercel URL renders the full dashboard from seeded data; no AWS account needed to develop or demo |
+| G2 | Make provider extension a bounded, mechanical task | A new provider is one package implementing one interface + passing a shared conformance suite; zero changes in the UI layer |
+| G3 | Be a *FinOps* tool, not a chart library | Allocation on `EffectiveCost`, showback, tag coverage, budgets, anomalies — mapped to FinOps Framework capabilities |
+| G4 | Expose the same capabilities to AI agents as to humans | MCP server over Streamable HTTP serving FOCUS-shaped tools |
+| G5 | Never hold long-lived cloud credentials | Vercel OIDC federation → short-lived STS credentials; no access keys anywhere |
+| G6 | Be a genuine open-source project, not a personal repo | Apache-2.0, CONTRIBUTING, ADRs, CI on PRs, public roadmap |
+
+## 4. Non-Goals
+
+- **Not a cost-reduction automation engine.** We surface recommendations; we never
+  mutate cloud resources. This is what keeps every credential we request read-only.
+- **Not a SaaS.** No hosted multi-tenant offering in this repo.
+- **Not a billing/invoicing system.**
+- **Not Kubernetes cost allocation (yet).** OpenCost/Kubecost solve this; a future
+  adapter may consume their output rather than reimplement it.
+- **No custom ML forecasting.** Use provider-native forecasts first.
+- **Self-hosting is not a v1 target.** Vercel is the single first-class deployment.
+  The `CostStore` seam keeps a Docker path open, but it is neither built nor tested
+  until there is demand. *(See Q3.)*
+
+## 5. Design Principles
+
+1. **FOCUS is the only internal cost schema.** Adapters translate *into* FOCUS.
+   Nothing downstream knows what a "Linked Account" or a "Subscription" is — it sees
+   `SubAccountId`.
+2. **Screens first, plumbing second.** Every view is built and reviewable against
+   seed data before a single AWS API is called. Fastest path to knowing whether the
+   product is right.
+3. **Adapters are dumb, the core is smart.** Allocation, deltas, and coverage logic
+   live in provider-blind packages, written and tested once.
+4. **Read-only by construction.** The published IAM policy contains no write actions,
+   and CI fails if one appears.
+5. **Every API call costs money — treat it that way.** Cost Explorer bills $0.01 per
+   request. Caching and a per-connection request budget are features, not afterthoughts.
+6. **One SQL dialect, everywhere.** SQLite locally and in seed builds, libSQL in
+   production. Same queries, different connection string.
+7. **Small files, clear seams.** 200–400 lines typical, 800 ceiling. Immutable transforms.
+
+## 6. Architecture
+
+### 6.1 Repository layout
+
+```text
+finops-dashboard/
+├─ app/                     Next.js App Router
+│  ├─ (dashboard)/          Overview, Explorer, Allocation, Coverage, Budgets, Anomalies
+│  ├─ connections/          Provider connection management + onboarding
+│  └─ api/
+│     ├─ mcp/route.ts       MCP endpoint (mcp-handler v2, Streamable HTTP)
+│     └─ cron/sync/route.ts Chunked ingestion, CRON_SECRET-guarded
+├─ packages/
+│  ├─ focus/                FOCUS 1.2 schema, types, validators, unit normalization
+│  ├─ core/                 Query planner, allocation engine, mapping layer, registry
+│  ├─ store/                CostStore interface + SQLite and libSQL drivers
+│  ├─ provider-aws/         AWS adapter (live plane + bulk plane)          [M2–M3]
+│  ├─ provider-azure/       Azure adapter                                   [M6]
+│  ├─ provider-conformance/ Shared test suite every adapter must pass
+│  └─ seed/                 Synthetic FOCUS dataset generator + .db builder
+└─ docs/
+   ├─ adr/                  Architecture Decision Records
+   └─ research/             Background material
+```
+
+**Dependency rule (enforced by `eslint-plugin-boundaries` in CI):**
+`app/*` → `packages/core` → `packages/focus`. Provider packages are reachable
+**only** through the registry in `core`; `app/*` may not import any `provider-*`
+package directly. This is what makes G2 verifiable rather than aspirational.
+
+### 6.2 Data flow
+
+```text
+                    ┌──────────────── LIVE PLANE ────────────────┐
+  AWS Cost Explorer │ GetCostAndUsage (NetAmortizedCost) /        │
+  Budgets, Anomaly  │ GetCostForecast / GetAnomalies              │──┐
+                    │ ~minutes fresh · $0.01/req · summary grain  │  │
+                    └────────────────────────────────────────────┘  │
+                                                                    ├─► FOCUS rows
+                    ┌──────────────── BULK PLANE ────────────────┐  │
+  BCM Data Exports  │ FOCUS 1.2 Parquet in S3 → cron ingest       │  │
+  → S3              │ ~3 day lag · free · resource grain          │──┘
+                    └────────────────────────────────────────────┘
+                                                    │
+                              ┌─────────────────────▼──────────────────────┐
+                              │ packages/store — CostStore                 │
+                              │  SQLite (dev/seed) │ libSQL (prod)         │
+                              │  rollups: day × account × service × region │
+                              │           × mapped-entity                  │
+                              └─────────────────────┬──────────────────────┘
+                                                    │
+                              ┌─────────────────────▼──────────────────────┐
+                              │ packages/core                              │
+                              │  QueryPlanner · AllocationEngine ·         │
+                              │  MappingLayer · DeltaEngine                │
+                              └───────┬────────────────────────┬───────────┘
+                                      │                        │
+                            app/(dashboard) [RSC]        app/api/mcp
+                                      │                        │
+                                  Browser                AI agents / Claude
+```
+
+The **query planner** decides per query whether the live plane can answer it (coarse
+grain, recent window, cheap) or whether it must read stored rollups, and reports which
+plane answered so the UI can label data freshness. Until M2 there is exactly one
+plane: the seeded store.
+
+### 6.3 Storage strategy — SQLite now, libSQL when writes matter
+
+A deliberate two-step, because SQLite behaves differently on Vercel than it does locally:
+
+| Phase | Driver | Where the data lives | Writes? |
+| --- | --- | --- | --- |
+| **M1 — screens** | `better-sqlite3` | Read-only `.db` **bundled into the deployment**, generated at build time by `packages/seed` | No — and none needed |
+| **M3 — real data** | `@libsql/client` | Turso (Vercel Marketplace), over HTTP | Yes |
+
+**Why this works.** Vercel functions have no persistent filesystem; each invocation
+gets its own ephemeral `/tmp`, so a SQLite file written at runtime is lost. A
+read-only `.db` shipped *inside the build artifact* is a fully supported pattern and
+is exactly what a seeded, screens-first phase needs. libSQL is a SQLite fork speaking
+the same dialect over HTTP, so the migration is a driver swap behind the `CostStore`
+interface — not a query rewrite. HTTP also sidesteps the 20–100 ms TCP connection cost
+Postgres pays on every cold serverless invocation.
+
+`CostStore` is defined in M1 with both drivers in mind, so M3 does not become a refactor.
+
+### 6.4 Provider adapter interface
+
+The whole extensibility story reduces to this contract:
+
+```ts
+// packages/core/src/provider/types.ts
+export interface CostProvider {
+  readonly id: ProviderId                 // 'aws' | 'azure' | 'gcp' | ...
+  readonly displayName: string
+
+  /** What this provider can actually answer. The planner reads this. */
+  capabilities(): ProviderCapabilities
+
+  /** Cheap credential + permission probe. Never mutates. */
+  checkConnection(conn: Connection): Promise<ConnectionHealth>
+
+  /** THE method. Returns FOCUS-conformant rows — never provider-shaped data. */
+  queryCosts(conn: Connection, query: FocusQuery): Promise<FocusResultSet>
+
+  listDimensionValues(conn: Connection, dim: FocusColumn): Promise<DimensionValue[]>
+
+  // Optional — declared via capabilities(), planner degrades gracefully
+  listAnomalies?(conn: Connection, range: DateRange): Promise<Anomaly[]>
+  listBudgets?(conn: Connection): Promise<Budget[]>
+  getForecast?(conn: Connection, query: FocusQuery): Promise<ForecastPoint[]>
+}
+
+export interface ProviderCapabilities {
+  readonly grains: readonly Grain[]              // 'hourly' | 'daily' | 'monthly'
+  readonly resourceLevel: boolean
+  readonly maxHistoryMonths: number
+  readonly supportedColumns: ReadonlySet<FocusColumn>
+  readonly supportedMetrics: ReadonlySet<CostMetric>  // EffectiveCost, BilledCost, …
+  readonly costPerQueryUsd: number               // 0.01 for Cost Explorer, 0 for store
+}
+```
+
+An adapter is "done" when it passes `@finops/provider-conformance` — a shared suite
+asserting FOCUS column presence, currency/unit normalization, timezone handling at
+period boundaries, empty-result shape, and error taxonomy.
+
+### 6.5 Cost metrics — getting attribution right
+
+| FOCUS column | AWS Cost Explorer metric | Use |
+| --- | --- | --- |
+| `EffectiveCost` | `NetAmortizedCost` | **Default.** Commitment discounts amortized onto the benefiting service; includes EDP. The only defensible basis for showback. |
+| `BilledCost` | `NetUnblendedCost` | Invoice reconciliation. What finance actually paid this month. |
+| `ListCost` | `UnblendedCost` (pre-discount) | Measuring discount effectiveness / Effective Savings Rate. |
+
+The UI states which metric is active on every view. Blended cost is not offered — it
+is an artifact of consolidated billing and misleads in every allocation context.
+
+### 6.6 Allocation and the mapping layer
+
+Grouping directly by raw tag value breaks the moment a team renames itself. Instead:
+
+```text
+FOCUS row ──(tag rules, account rules, resource-id patterns)──▶ Entity
+Entity ──(versioned org mapping, effective-dated)──▶ Team ──▶ Department
+```
+
+- **Mapping rules are data, not code** — editable, versioned, and effective-dated, so
+  historical reports stay stable across reorgs.
+- **Unallocated cost is always visible.** Never silently distributed. The gap between
+  allocated and billed totals *is* the tag-coverage metric.
+- **Shared-cost strategies:** proportional, even, fixed-ratio, or leave-unallocated.
+  A property test asserts allocated total equals source total to the cent under every
+  strategy.
+
+### 6.7 Credentials on Vercel — OIDC federation
+
+Vercel's OIDC federation is a better fit than the container-role model it replaces,
+because it removes stored credentials entirely rather than merely rotating them.
+
+```text
+Vercel function
+  └─ x-vercel-oidc-token (Vercel-signed, cached ≤45 min)
+       └─ sts:AssumeRoleWithWebIdentity  ──▶  Hub role in the FinOps account
+            └─ sts:AssumeRole + ExternalId ──▶ Member account read-only roles
+```
+
+- `@vercel/oidc-aws-credentials-provider` plugs `awsCredentialsProvider()` straight
+  into the AWS SDK `credentials` field.
+- **Trust policy must condition on both `:sub` and `:aud`.** A policy that trusts the
+  issuer without a `sub` condition lets *any* project on that issuer assume the role —
+  and it fails silently. CI validates the published template against this.
+- **Role chaining caps sessions at 1 hour**, which bounds how much a single sync run
+  can do. Chunked, resumable ingestion (§6.8) is a requirement, not an optimization.
+- No `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` environment variables. Ever.
+
+Least-privilege actions, published as a CloudFormation StackSet + Terraform module:
+
+```text
+ce:GetCostAndUsage                     ce:GetCostAndUsageWithResources
+ce:GetCostForecast                     ce:GetDimensionValues
+ce:GetTags                             ce:GetCostCategories
+ce:GetAnomalies                        ce:GetAnomalyMonitors
+ce:GetSavingsPlansUtilization          ce:GetReservationUtilization
+budgets:ViewBudget                     budgets:DescribeBudgets
+organizations:ListAccounts             organizations:DescribeOrganization
+bcm-data-exports:GetExport             bcm-data-exports:ListExports
+s3:GetObject, s3:ListBucket            (scoped to the export bucket ARN only)
+cost-optimization-hub:ListRecommendations                            [M4]
+compute-optimizer:Get*                                               [M4]
+```
+
+`scripts/assert-readonly-policy.ts` fails CI if any action falls outside
+`Get* | List* | Describe* | View*`.
+
+### 6.8 Ingestion within Vercel's execution limits
+
+| Constraint | Consequence |
+| --- | --- |
+| 300 s default duration (all plans); 800 s GA with Fluid on Pro; 1800 s beta | Sync is chunked per S3 partition, checkpointed, and resumable across invocations |
+| Cron **does not retry** failed runs | Failures recorded as durable state; the next tick resumes from checkpoint |
+| Cron **does not serialize** overlapping runs | A store-level advisory lock is taken at handler entry; a second run exits immediately |
+| `waitUntil()` work is lost on rolling deploys | Never used for ingestion — only for fire-and-forget telemetry |
+| Role chaining ≤ 1 h session | Credentials re-resolved per chunk, not per run |
+
+If chunked cron proves insufficient at large-estate scale, Vercel Workflow (durable
+execution, no duration ceiling) is the documented escalation — deferred until measured.
+
+### 6.9 MCP surface
+
+`app/api/mcp/route.ts` uses `mcp-handler` v2 over the same `packages/core`, so **every
+tool is provider-agnostic on day one** — when the Azure adapter lands, the same tools
+answer Azure questions.
+
+| Tool | Purpose |
+| --- | --- |
+| `finops_query_costs` | FOCUS query: metric, grain, group-by, filters, date range |
+| `finops_list_dimensions` | Enumerate values for a FOCUS column |
+| `finops_get_allocation` | Showback by entity/team, incl. shared-cost split |
+| `finops_tag_coverage` | % of cost carrying required tags, and the worst offenders |
+| `finops_explain_change` | Attribute a period-over-period delta to services/accounts/SKUs |
+| `finops_list_anomalies` | Detected cost anomalies in a window |
+| `finops_list_budgets` | Budgets with actual vs. planned and forecast breach risk |
+| `finops_list_connections` | Configured providers and their health |
+
+**Resources:** `focus://schema/1.2`, `finops://connections`.
+**Prompts:** `cost-spike-investigation`, `monthly-finops-review`.
+
+Notes: `mcp-handler` v2 requires MCP SDK v2, zod ^4, Node 20+, and is stateless — no
+Redis or session store, which suits serverless. The legacy HTTP+SSE transport is gone.
+`awslabs.billing-cost-management-mcp-server` is a possible optional upstream for
+AWS-only surfaces (Cost Optimization Hub, Compute Optimizer) rather than reimplementing
+them — evaluated in M4, since it is a Python process and does not run on Vercel.
+
+## 7. Milestones
+
+Estimates assume one to two part-time contributors.
+
+### M0 — Foundation (3–4 days)
+
+| # | Task | Acceptance criteria |
+| --- | --- | --- |
+| M0.1 | `git init`, Apache-2.0 LICENSE, CODE_OF_CONDUCT, CONTRIBUTING | Repo passes an OSS-readiness checklist; DCO vs. CLA recorded in an ADR |
+| M0.2 | Migrate Vite scaffold → Next.js App Router; workspace layout | `next build` green; `packages/*` resolve via workspace |
+| M0.3 | Tooling: Vitest, ESLint boundaries rule, Prettier, tsconfig refs | `bun run check` runs typecheck + lint + test; fails on a boundary violation |
+| M0.4 | CI: GitHub Actions on PR (check, build, coverage gate 80%) + Dependabot + CodeQL | Green required check on a trial PR |
+| M0.5 | Delete stray `logs/ecs-mcp-server.log`; verify `.gitignore` | No log or credential file is committable |
+| M0.6 | ADR-0001 FOCUS canonical · 0002 two-plane · 0003 EffectiveCost default · 0004 SQLite→libSQL | Four ADRs merged in `docs/adr/` |
+| M0.7 | Replace template README | States what it is, quickstart, screenshot placeholder |
+
+### M1 — Screens on seed data (2 weeks) — *first reviewable deliverable*
+
+No AWS account, no credentials, no network calls. The point is to look at it and
+decide whether the product is right.
+
+| # | Task | Acceptance criteria |
+| --- | --- | --- |
+| M1.1 | `packages/focus`: FOCUS 1.2 columns, Zod schemas, currency/unit normalizers | Round-trips the FinOps Foundation sample dataset; rejects malformed rows |
+| M1.2 | `packages/seed`: synthetic FOCUS generator — 3 accounts, ~20 services, 13 months, realistic seasonality, deliberate anomalies, ~85% tag coverage | Deterministic from a fixed seed; regenerates identically in CI |
+| M1.3 | `packages/store`: `CostStore` interface + `better-sqlite3` driver + build-time `.db` generation | `.db` built during `next build` and bundled; queries run read-only in a Vercel function |
+| M1.4 | `packages/core`: MappingLayer, AllocationEngine, DeltaEngine — all provider-blind | Allocated total equals source total to the cent (property test); unallocated always reported |
+| M1.5 | **Overview** — spend trend, MoM delta, forecast, top movers, active metric label | Renders from seed; loading/empty/error states specified |
+| M1.6 | **Explorer** — group-by + filter + grain, `EffectiveCost`/`BilledCost` toggle | Any group-by × filter combination resolves against the store |
+| M1.7 | **Allocation** — showback by entity/team, shared-cost split, unallocated bucket | Switching split strategy visibly changes attribution and still reconciles |
+| M1.8 | **Coverage** — tag compliance vs. a 90% target, worst offenders | Ranks uncovered cost by magnitude, not by resource count |
+| M1.9 | **Budgets & Anomalies** — seeded budgets and injected anomalies | Anomalies link through to the Explorer view that explains them |
+| M1.10 | **Connections** — empty state that explains what M2 will add | Honest empty state; no fake "Connect AWS" button that does nothing |
+| M1.11 | Chart/table primitives: accessible palette, light/dark, one visual system | WCAG AA in both themes |
+| M1.12 | `app/api/mcp`: all 8 tools answering from the seeded store | MCP Inspector lists every tool; golden-output tests pass |
+| M1.13 | Vercel config: `vercel.json`, env var documentation, build-time seed step | Deploys from a GitHub push with zero manual configuration |
+
+**M1 exit criteria:** deployed Vercel URL, every view reachable and populated,
+≥80% coverage on `packages/*`, and @bokeum has reviewed the screens.
+
+### M2 — AWS live plane (1.5 weeks)
+
+- `provider-aws` live adapter: Cost Explorer → FOCUS, `NetAmortizedCost` → `EffectiveCost`.
+- Vercel OIDC → `AssumeRoleWithWebIdentity` → cross-account `AssumeRole` + ExternalId.
+- CloudFormation StackSet + Terraform module for the read-only role; CI policy assertion.
+- QueryPlanner with request-budget guard and a visible Cost Explorer spend counter.
+- Connections UI becomes real: add account, health check, permission diagnostics.
+- `provider-conformance` suite, with AWS as its first consumer.
+- **Gate:** seed mode still works with zero AWS configuration — it stays the contributor
+  and demo path forever.
+
+### M3 — Bulk plane + libSQL (1.5 weeks)
+
+- Swap `CostStore` to `@libsql/client`/Turso; identical queries, new connection string.
+- BCM Data Exports discovery; chunked, checkpointed, advisory-locked cron ingestion.
+- Rollup tables and incremental upsert; resource-level drill-down.
+- Data-freshness indicators per view (live vs. stored, and how stale).
+
+### M4 — Optimization & commitments (2 weeks)
+
+- Cost Optimization Hub + Compute Optimizer recommendations with estimated savings.
+- Savings Plans / RI coverage, utilization, and Effective Savings Rate.
+- Idle and unattached resource detection; commitment expiry timeline.
+- Recommendation lifecycle: acknowledge / snooze / dismiss with an audit trail.
+- Decide whether to bridge to the awslabs MCP server or implement directly.
+
+### M5 — Unit economics (2 weeks)
+
+The differentiator, and the reason this is a FinOps tool rather than a cost viewer.
+
+- Business-metric ingestion (orders, requests, revenue) via API or CSV.
+- Cost-per-unit trends alongside spend, so growth-driven increases read as healthy.
+- Elasticity: does resource scaling actually track traffic?
+- Scheduled digests (weekly/monthly) and anomaly alerts to Slack/webhook.
+
+### M6 — Azure adapter (2 weeks) — *the extensibility proof*
+
+- `provider-azure` via Cost Management Exports (FOCUS) + Query API.
+- Azure credential model mirrors AWS: Vercel OIDC federation → Azure AD workload identity.
+- Cross-provider unified views: one currency, one taxonomy, one allocation model.
+- **Gate:** passes the conformance suite with *zero* UI changes. If the UI needs edits,
+  the abstraction is wrong and we fix `core` rather than special-case Azure.
+
+## 8. Testing Strategy
+
+| Layer | Tool | Bar |
+| --- | --- | --- |
+| Unit — allocation, delta, mapping, FOCUS normalizers | Vitest | ≥80% line coverage; property tests for conservation invariants |
+| Adapter conformance | `@finops/provider-conformance` | Every provider must pass before it can register |
+| AWS interaction | `aws-sdk-client-mock` + recorded fixtures | No test may make a real billable Cost Explorer call |
+| Store | SQLite in-memory + libSQL local file | Migrations tested forward and backward against both drivers |
+| MCP | MCP Inspector + golden-output tests | Tool schemas and outputs snapshot-tested |
+| E2E | Playwright against seed mode | Deterministic — seeded data makes visual assertions stable |
+| Security | CodeQL, `checkov`/`cfn-lint`, read-only policy assertion, OIDC trust-policy check | Clean on every PR |
+
+TDD is the working mode: failing test first, minimal implementation, refactor.
+
+## 9. Open-Source Operations
+
+- **License:** Apache-2.0 — the patent grant matters for the enterprise audience this
+  targets. (MIT considered; ADR-0005 records the choice.)
+- **Contribution:** local dev requires no AWS account — seed mode is the default
+  contributor experience, which is the single biggest lever on contribution rate.
+- **Releases:** Changesets → semver → GitHub Releases; `packages/focus` and
+  `packages/core` published to npm as reusable building blocks.
+- **Docs:** quickstart, IAM/OIDC setup, FOCUS mapping table, adapter authoring guide,
+  MCP usage. Publishing the FOCUS mapping table — showing exactly how every number is
+  derived — is the credibility differentiator against closed platforms.
+- **Deployment:** GitHub → Vercel auto-deploy, configured and owned by @bokeum.
+
+## 10. Risks
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Cost Explorer per-request billing surprises users | High — a cost tool that costs money is a bad look | Caching, per-connection request budget with hard stop, visible request counter, bulk plane preferred once available |
+| SQLite read-only assumption leaks into a write path | High — silent data loss on Vercel | `CostStore` write methods throw on the SQLite driver; M1 has no write path at all |
+| OIDC trust policy misconfigured without a `sub` condition | High — any project on the issuer could assume the role | Published template conditions on `sub` + `aud`; CI asserts it; documented as a named failure mode |
+| Vercel duration limits break large-estate ingestion | Medium | Chunked + checkpointed + advisory-locked from the start; Vercel Workflow as documented escalation |
+| The abstraction leaks and Azure needs UI changes | High — kills G2 | M6 is an explicit gate; boundary lint + conformance suite enforce it from M1 |
+| Billing data leaving the customer's AWS account | Medium — blocks some enterprise adoption | Stated openly in the README; `CostStore` seam keeps a self-host path viable if demand appears |
+| Scope creep into "yet another dashboard" | Medium | Non-goals are binding; optimization deferred to M4; no automation ever |
+| Single-maintainer bus factor | Medium | ADRs capture reasoning; seed mode means contributors need no AWS account |
+
+## 11. Success Metrics
+
+**Product:** seeded demo explorable in <1 min from the deployed URL; ≥95% of billed
+cost allocatable in a tagged account; monthly Cost Explorer spend per installation <$5.
+
+**Project:** ≥3 external contributors and ≥1 external adapter contribution within
+6 months of v0.1.0.
+
+**Engineering:** ≥80% coverage sustained; `provider-azure` merged with zero UI diff;
+green CI as a merge requirement.
+
+## 12. Open Questions
+
+| # | Question | Needed by |
+| --- | --- | --- |
+| Q1 | DCO sign-off or CLA for contributions? | M0.1 |
+| Q2 | Project name — `finops-dashboard` is descriptive but unmemorable and possibly contested on npm | Before v0.1.0 |
+| Q3 | Does self-hosting ever become a first-class target, or stay a permanent non-goal? | M3 |
+| Q4 | Multi-currency: normalize to one reporting currency, or preserve billing currency per row? FOCUS supports both | M1.1 |
+| Q5 | Turso vs. Neon at M3 — Turso wins on dialect continuity and HTTP; Neon wins on maturity. Revisit with real data volumes | M3 |
+
+## 13. References
+
+- [FOCUS Specification](https://focus.finops.org/focus-specification/) — canonical data model (v1.4 ratified June 2026; AWS exports v1.2)
+- [FinOps Framework](https://www.finops.org/framework/) — capability taxonomy used to scope milestones
+- [우아한형제들 — 클라우드 FinOps 여정](https://techblog.woowahan.com/22855/) — practitioner account; source of §2
+- [Vercel OIDC Federation — AWS](https://vercel.com/docs/oidc/aws) · [OIDC reference](https://vercel.com/docs/oidc/reference)
+- [Vercel Functions limits](https://vercel.com/docs/functions/limitations) · [Cron Jobs](https://vercel.com/docs/cron-jobs)
+- [vercel/mcp-handler](https://github.com/vercel/mcp-handler) · [MCP specification](https://modelcontextprotocol.io)
+- [Turso — SQLite on Vercel Functions](https://turso.tech/blog/serverless)
+- [awslabs/mcp — billing-cost-management-mcp-server](https://github.com/awslabs/mcp/tree/main/src/billing-cost-management-mcp-server)
+
+---
+
+### Appendix A — Prior research
+
+This file previously held a survey of AWS FinOps tooling by Manish Kumar. It has been
+moved to [`docs/research/aws-finops-tools-survey.md`](docs/research/aws-finops-tools-survey.md)
+and informed the positioning in §1 and the capability scope in §7.

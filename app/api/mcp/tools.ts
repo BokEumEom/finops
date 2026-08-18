@@ -1,0 +1,328 @@
+import 'server-only'
+import { z } from 'zod'
+import {
+  COST_METRICS,
+  DEFAULT_COST_METRIC,
+  DIMENSION_COLUMNS,
+  GRAINS,
+  SELECTABLE_COST_METRICS,
+} from '@finops/focus'
+import type { CostColumn, DateRange, DimensionColumn, Grain } from '@finops/focus'
+import { SHARED_COST_STRATEGIES, allocate } from '@finops/core'
+import type { SharedCostStrategy } from '@finops/core'
+import { getStore } from '@/lib/store'
+
+/**
+ * MCP tool definitions, sharing the exact query path the UI uses.
+ *
+ * Nothing here knows about AWS. An agent asking `finops_query_costs` is asking a
+ * FOCUS question, so when the Azure adapter lands these same tools answer it
+ * without a line changing — the point of putting the abstraction under the core
+ * rather than inside the dashboard.
+ */
+
+const REQUIRED_TAGS = ['team', 'service', 'env']
+
+export const metricSchema = z
+  .enum(SELECTABLE_COST_METRICS as unknown as [CostColumn, ...CostColumn[]])
+  .default(DEFAULT_COST_METRIC)
+  .describe(
+    'Which cost column to report. EffectiveCost amortizes commitment discounts onto the workloads that used them and is the right basis for allocation; BilledCost is what appears on the invoice.',
+  )
+
+export const rangeSchema = z
+  .object({
+    start: z.iso.date().describe('Inclusive start date, YYYY-MM-DD.'),
+    end: z.iso.date().describe('Exclusive end date, YYYY-MM-DD.'),
+  })
+  .describe('Half-open date range. Omit to use the most recent 30 days of data.')
+
+/** Fall back to the dataset's own last 30 days rather than wall-clock today. */
+async function resolveRange(input?: DateRange): Promise<DateRange> {
+  if (input) return input
+  const meta = await getStore().getMeta()
+  const end = new Date(`${meta.endDate}T00:00:00Z`)
+  const start = new Date(end.getTime() - 30 * 86_400_000)
+  return { start: start.toISOString().slice(0, 10), end: meta.endDate }
+}
+
+function text(payload: unknown) {
+  return { content: [{ type: 'text' as const, text: JSON.stringify(payload, null, 2) }] }
+}
+
+export const TOOLS = [
+  {
+    name: 'finops_query_costs',
+    config: {
+      title: 'Query costs',
+      description:
+        'Aggregate cost over a date range, grouped by up to three FOCUS dimensions. This is the general-purpose question; the other tools are shortcuts for common shapes.',
+      inputSchema: z.object({
+        range: rangeSchema.optional(),
+        metric: metricSchema.optional(),
+        grain: z.enum(GRAINS).default('daily').describe('Time bucket for the series.'),
+        groupBy: z
+          .array(z.enum(DIMENSION_COLUMNS as unknown as [DimensionColumn, ...DimensionColumn[]]))
+          .max(3)
+          .default([])
+          .describe('FOCUS columns to group by. Empty returns a single total per bucket.'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe('Keep the top N groups by cost; the remainder is folded into "Other".'),
+      }),
+    },
+    handler: async (args: {
+      range?: DateRange
+      metric?: CostColumn
+      grain?: Grain
+      groupBy?: DimensionColumn[]
+      limit?: number
+    }) => {
+      const range = await resolveRange(args.range)
+      const metric = args.metric ?? DEFAULT_COST_METRIC
+      const result = await getStore().queryCosts({
+        range,
+        metric,
+        grain: args.grain ?? 'daily',
+        groupBy: args.groupBy ?? [],
+        filters: [],
+        ...(args.limit ? { limit: args.limit } : {}),
+      })
+
+      return text({
+        range,
+        metric,
+        metricMeaning: COST_METRICS[metric].description,
+        currency: result.currency,
+        source: result.source,
+        asOf: result.asOf,
+        rows: result.rows,
+      })
+    },
+  },
+
+  {
+    name: 'finops_list_dimensions',
+    config: {
+      title: 'List dimension values',
+      description:
+        'Enumerate the values a FOCUS dimension takes over a period, ranked by cost — use it to discover what is worth filtering on before querying.',
+      inputSchema: z.object({
+        column: z.enum(DIMENSION_COLUMNS as unknown as [DimensionColumn, ...DimensionColumn[]]),
+        range: rangeSchema.optional(),
+        limit: z.number().int().min(1).max(200).default(25),
+      }),
+    },
+    handler: async (args: { column: DimensionColumn; range?: DateRange; limit?: number }) => {
+      const range = await resolveRange(args.range)
+      const values = await getStore().listDimensionValues(args.column, range, args.limit ?? 25)
+      return text({ column: args.column, range, values })
+    },
+  },
+
+  {
+    name: 'finops_get_allocation',
+    config: {
+      title: 'Get allocation',
+      description:
+        'Showback by an organizational tag. Untagged cost is reported separately and never silently spread — the unallocated figure is the tagging backlog, in money.',
+      inputSchema: z.object({
+        tagKey: z.enum(['team', 'service', 'env']).default('team'),
+        range: rangeSchema.optional(),
+        metric: metricSchema.optional(),
+        sharedCostStrategy: z
+          .enum(['unallocated', 'proportional', 'even'])
+          .default('unallocated')
+          .describe('How to treat cost carrying no value for this tag.'),
+      }),
+    },
+    handler: async (args: {
+      tagKey?: 'team' | 'service' | 'env'
+      range?: DateRange
+      metric?: CostColumn
+      sharedCostStrategy?: SharedCostStrategy
+    }) => {
+      const range = await resolveRange(args.range)
+      const metric = args.metric ?? DEFAULT_COST_METRIC
+      const rows = await getStore().queryCostsByTag(
+        range,
+        metric,
+        args.tagKey ?? 'team',
+        'monthly',
+      )
+      const result = allocate(
+        rows.map((r) => ({ key: r.groupValue, cost: r.cost })),
+        args.sharedCostStrategy ?? 'unallocated',
+      )
+
+      return text({
+        range,
+        metric,
+        tagKey: args.tagKey ?? 'team',
+        strategyMeaning: SHARED_COST_STRATEGIES.find((s) => s.id === result.strategy)?.description,
+        ...result,
+      })
+    },
+  },
+
+  {
+    name: 'finops_tag_coverage',
+    config: {
+      title: 'Tag coverage',
+      description:
+        'How much cost carries the required tags, weighted by money rather than resource count, plus the most expensive untagged resources.',
+      inputSchema: z.object({
+        range: rangeSchema.optional(),
+        metric: metricSchema.optional(),
+        requiredTags: z.array(z.string()).default(REQUIRED_TAGS),
+      }),
+    },
+    handler: async (args: {
+      range?: DateRange
+      metric?: CostColumn
+      requiredTags?: string[]
+    }) => {
+      const range = await resolveRange(args.range)
+      const metric = args.metric ?? DEFAULT_COST_METRIC
+      const report = await getStore().tagCoverage(
+        range,
+        metric,
+        args.requiredTags ?? REQUIRED_TAGS,
+      )
+      return text({
+        range,
+        metric,
+        coverageRatio: report.totalCost > 0 ? report.fullyTaggedCost / report.totalCost : 0,
+        ...report,
+      })
+    },
+  },
+
+  {
+    name: 'finops_explain_change',
+    config: {
+      title: 'Explain a change',
+      description:
+        'Attribute the cost difference between two periods to individual dimension values, so a spike can be traced to what caused it. Contributions sum to the total delta.',
+      inputSchema: z.object({
+        current: rangeSchema,
+        previous: rangeSchema,
+        metric: metricSchema.optional(),
+        dimension: z
+          .enum(DIMENSION_COLUMNS as unknown as [DimensionColumn, ...DimensionColumn[]])
+          .default('ServiceName'),
+      }),
+    },
+    handler: async (args: {
+      current: DateRange
+      previous: DateRange
+      metric?: CostColumn
+      dimension?: DimensionColumn
+    }) => {
+      const metric = args.metric ?? DEFAULT_COST_METRIC
+      const dimension = args.dimension ?? 'ServiceName'
+      const store = getStore()
+
+      const [current, previous] = await Promise.all([
+        store.queryCosts({
+          range: args.current,
+          metric,
+          grain: 'monthly',
+          groupBy: [dimension],
+          filters: [],
+        }),
+        store.queryCosts({
+          range: args.previous,
+          metric,
+          grain: 'monthly',
+          groupBy: [dimension],
+          filters: [],
+        }),
+      ])
+
+      const totals = (rows: typeof current.rows) => {
+        const map = new Map<string, number>()
+        for (const row of rows) {
+          const key = row.groups[dimension] ?? '(none)'
+          map.set(key, (map.get(key) ?? 0) + row.cost)
+        }
+        return map
+      }
+
+      const now = totals(current.rows)
+      const before = totals(previous.rows)
+      const keys = new Set([...now.keys(), ...before.keys()])
+
+      const contributions = [...keys]
+        .map((key) => ({
+          key,
+          current: now.get(key) ?? 0,
+          previous: before.get(key) ?? 0,
+          change: (now.get(key) ?? 0) - (before.get(key) ?? 0),
+        }))
+        .filter((c) => Math.abs(c.change) > 0.01)
+        .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
+
+      const totalChange = contributions.reduce((sum, c) => sum + c.change, 0)
+
+      return text({ metric, dimension, totalChange, contributions })
+    },
+  },
+
+  {
+    name: 'finops_list_anomalies',
+    config: {
+      title: 'List anomalies',
+      description:
+        'Detected cost anomalies with their estimated spend above baseline and a probable cause.',
+      inputSchema: z.object({}),
+    },
+    handler: async () => text({ anomalies: await getStore().listAnomalies() }),
+  },
+
+  {
+    name: 'finops_list_budgets',
+    config: {
+      title: 'List budgets',
+      description:
+        'Budgets with month-to-date actuals and a straight-line projection to month end.',
+      inputSchema: z.object({}),
+    },
+    handler: async () => {
+      const budgets = await getStore().listBudgets()
+      return text({
+        budgets: budgets.map((b) => ({
+          ...b,
+          forecastBreach: b.forecast > b.monthlyLimit,
+          utilization: b.monthlyLimit > 0 ? b.actual / b.monthlyLimit : null,
+        })),
+      })
+    },
+  },
+
+  {
+    name: 'finops_list_connections',
+    config: {
+      title: 'List connections',
+      description:
+        'Which providers are configured and where the data came from. Call this first if a number looks surprising — it reports whether the dashboard is on real or synthetic data.',
+      inputSchema: z.object({}),
+    },
+    handler: async () => {
+      const meta = await getStore().getMeta()
+      return text({
+        connections: meta.isSeed
+          ? []
+          : [{ provider: 'aws', status: 'connected', source: 'store' }],
+        dataset: meta,
+        warning: meta.isSeed
+          ? 'No cloud account is connected. Every figure is synthetic seed data and must not be used for a real financial decision.'
+          : undefined,
+      })
+    },
+  },
+] as const

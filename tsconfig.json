@@ -1,0 +1,71 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "ES2022"
+    ],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "allowJs": false,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": false,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "incremental": true,
+    "noEmit": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./*"
+      ],
+      "@finops/focus": [
+        "./packages/focus/src/index.ts"
+      ],
+      "@finops/focus/*": [
+        "./packages/focus/src/*"
+      ],
+      "@finops/store": [
+        "./packages/store/src/index.ts"
+      ],
+      "@finops/store/*": [
+        "./packages/store/src/*"
+      ],
+      "@finops/core": [
+        "./packages/core/src/index.ts"
+      ],
+      "@finops/core/*": [
+        "./packages/core/src/*"
+      ],
+      "@finops/provider-aws": ["./packages/provider-aws/src/index.ts"],
+      "@finops/seed": [
+        "./packages/seed/src/index.ts"
+      ],
+      "@finops/seed/*": [
+        "./packages/seed/src/*"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    ".next",
+    "dist"
+  ]
+}

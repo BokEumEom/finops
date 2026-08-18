@@ -1,0 +1,36 @@
+# Dependencies
+node_modules
+
+# Next.js
+.next
+out
+next-env.d.ts
+
+# Build artifacts
+dist
+*.tsbuildinfo
+
+# Generated seed database — rebuilt by `bun run seed`
+data/*.db
+data/*.db-journal
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+.vercel
+
+# Logs
+logs
+*.log
+
+# Test output
+coverage
+playwright-report
+test-results
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store

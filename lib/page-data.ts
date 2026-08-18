@@ -1,0 +1,80 @@
+import 'server-only'
+import { DEFAULT_COST_METRIC, isCostColumn, type CostColumn, type DateRange, type Grain } from '@finops/focus'
+import type { DatasetMeta } from '@finops/store'
+import { getStore } from './store'
+import { findPreset, resolveRange } from './ranges'
+
+export interface PageContext {
+  readonly meta: DatasetMeta
+  readonly range: DateRange
+  readonly grain: Grain
+  readonly metric: CostColumn
+  readonly rangeId: string
+  readonly currency: string
+}
+
+export type SearchParams = Record<string, string | string[] | undefined>
+
+function first(params: SearchParams, key: string): string | undefined {
+  const value = params[key]
+  return Array.isArray(value) ? value[0] : value
+}
+
+/**
+ * Resolve the shared view state every page needs.
+ *
+ * Ranges anchor to the dataset's last day rather than wall-clock today: billing
+ * data always lags, so "last 30 days" measured from now would silently include
+ * days that have no charges yet and understate every total.
+ */
+export async function getPageContext(searchParams: SearchParams): Promise<PageContext> {
+  const meta = await getStore().getMeta()
+  const preset = findPreset(first(searchParams, 'range'))
+
+  const requested = first(searchParams, 'metric')
+  const metric: CostColumn =
+    requested && isCostColumn(requested) ? requested : DEFAULT_COST_METRIC
+
+  return {
+    meta,
+    range: resolveRange(preset, meta.endDate),
+    grain: preset.grain,
+    metric,
+    rangeId: preset.id,
+    currency: meta.currency,
+  }
+}
+
+/** Long-form result rows → one record per period, keyed by group value. */
+export function pivot(
+  rows: readonly { period: string; groups: Record<string, string>; cost: number }[],
+  groupColumn: string,
+): { period: string; values: Record<string, number> }[] {
+  const byPeriod = new Map<string, Record<string, number>>()
+
+  for (const row of rows) {
+    const key = row.groups[groupColumn] ?? '(none)'
+    const bucket = byPeriod.get(row.period) ?? {}
+    bucket[key] = (bucket[key] ?? 0) + row.cost
+    byPeriod.set(row.period, bucket)
+  }
+
+  return [...byPeriod.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([period, values]) => ({ period, values }))
+}
+
+/** Collapse a grouped result to totals per group, descending. */
+export function rank(
+  rows: readonly { groups: Record<string, string>; cost: number }[],
+  groupColumn: string,
+): { key: string; cost: number }[] {
+  const totals = new Map<string, number>()
+  for (const row of rows) {
+    const key = row.groups[groupColumn] ?? '(none)'
+    totals.set(key, (totals.get(key) ?? 0) + row.cost)
+  }
+  return [...totals.entries()]
+    .map(([key, cost]) => ({ key, cost }))
+    .sort((a, b) => b.cost - a.cost)
+}
