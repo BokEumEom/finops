@@ -29,6 +29,79 @@ jobs:
       # contributor and demo path, and nothing else exercises it.
       - run: bun run build
 
+  docker:
+    name: Container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+
+      # Build the provider-configured variant too. It is the one that broke:
+      # with AWS configured, `next build` used to prerender the cost pages, so
+      # it called Cost Explorer during the build and failed in any environment
+      # without credentials. Seed-mode builds never exercised that path.
+      - name: Build without the seed dataset
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-args: FINOPS_AWS_ENABLED=true
+          tags: finops-dashboard:live
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build the seeded demo image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          tags: finops-dashboard:seed
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # An image that builds but does not serve is not a deployment target.
+      - name: Run it and check every route
+        run: |
+          docker run -d --name finops -p 3000:3000 finops-dashboard:seed
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:3000/api/health && break || sleep 2
+          done
+          for path in / /explorer /allocation /coverage /budgets /anomalies /connections; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000$path")
+            echo "$path -> $code"
+            [ "$code" = "200" ] || exit 1
+          done
+
+      - name: The access gate must gate, and must not gate the probe
+        run: |
+          docker rm -f finops
+          docker run -d --name finops-auth -p 3001:3000 \
+            -e FINOPS_BASIC_AUTH_USER=ci -e FINOPS_BASIC_AUTH_PASSWORD=ci-password-long \
+            finops-dashboard:seed
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:3001/api/health && break || sleep 2
+          done
+          expect() { code=$(curl -sS -o /dev/null -w '%{http_code}' "$@"); }
+
+          expect http://127.0.0.1:3001/
+          [ "$code" = "401" ] || { echo "ungated: $code"; exit 1; }
+
+          expect -u ci:wrong http://127.0.0.1:3001/
+          [ "$code" = "401" ] || { echo "wrong password accepted: $code"; exit 1; }
+
+          expect -u ci:ci-password-long http://127.0.0.1:3001/
+          [ "$code" = "200" ] || { echo "correct password rejected: $code"; exit 1; }
+
+          # An MCP endpoint that answers cost questions is the same disclosure
+          # as the dashboard, in a form that is easier to script.
+          expect -X POST http://127.0.0.1:3001/api/mcp -H 'Content-Type: application/json'
+          [ "$code" = "401" ] || { echo "MCP ungated: $code"; exit 1; }
+
+          # ECS and Kubernetes probes cannot present credentials. If this ever
+          # starts returning 401 the container is healthy and marked unhealthy.
+          expect http://127.0.0.1:3001/api/health
+          [ "$code" = "200" ] || { echo "health probe gated: $code"; exit 1; }
+
   iam:
     name: IAM templates
     runs-on: ubuntu-latest

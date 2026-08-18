@@ -22,10 +22,23 @@ export const READ_VERBS = /^(Get|List|Describe|View|BatchGet|Search|Query|Lookup
 export const ACTION_PATTERN = /\b([a-z][a-z0-9-]+):([A-Z][A-Za-z0-9]*)\b/g
 
 /**
+ * Namespaces that contain condition keys and no actions at all.
+ *
+ * `aws:` is the global condition-key namespace — `aws:SourceAccount`,
+ * `aws:SourceArn`, `aws:PrincipalOrgID`. IAM has no service whose prefix is
+ * `aws`, so nothing here can ever be a grant. Handled as a namespace rather than
+ * by listing keys, because the alternative is a checker that fails the build the
+ * first time a template needs a condition key nobody happened to enumerate.
+ */
+export const CONDITION_KEY_NAMESPACES = new Set(['aws'])
+
+/**
  * Strings that look like IAM actions but are not grants.
  *
  * `sts:AssumeRole` is how the role is *reached*, not something it can do, and it
- * appears in a trust policy rather than a permission policy.
+ * appears in a trust policy rather than a permission policy. `sts:ExternalId` is
+ * a condition key, but `sts:` also holds real actions, so it cannot be waved
+ * through by namespace the way `aws:` can.
  */
 export const ALLOWED_NON_READ = new Set([
   'sts:AssumeRole',
@@ -54,6 +67,7 @@ export function scanPolicy(content: string, file: string): ScanResult {
 
     for (const match of code.matchAll(ACTION_PATTERN)) {
       const action = `${match[1]}:${match[2]}`
+      if (CONDITION_KEY_NAMESPACES.has(match[1] ?? '')) continue
       if (ALLOWED_NON_READ.has(action)) continue
 
       actionsChecked += 1

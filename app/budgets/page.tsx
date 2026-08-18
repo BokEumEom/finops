@@ -5,6 +5,9 @@ import { STATUS_COLORS, utilizationStatus } from '@/lib/colors'
 import { formatCurrency, formatMonth, formatPercent } from '@/lib/format'
 import { getSource } from '@/lib/source'
 
+/** Cost data is never baked into the build. See app/anomalies/page.tsx. */
+export const dynamic = 'force-dynamic'
+
 export default async function BudgetsPage() {
   const store = getSource()
   const [budgets, meta] = await Promise.all([store.listBudgets(), store.getMeta()])

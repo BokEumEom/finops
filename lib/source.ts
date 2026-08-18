@@ -1,5 +1,5 @@
 import 'server-only'
-import type { ApiBudget, Connection, CostSource } from '@finops/core'
+import { detectHost, type ApiBudget, type Connection, type CostSource, type HostInfo } from '@finops/core'
 import {
   checkConnections,
   createCostSource,
@@ -30,6 +30,17 @@ export interface ResolvedSource {
   readonly budget?: ApiBudget
   readonly connections: readonly Connection[]
   readonly checkAll?: () => Promise<readonly ConnectionStatus[]>
+  /**
+   * Where this is running, and therefore how it gets credentials.
+   *
+   * Surfaced because the Connections page used to state "OIDC federation"
+   * unconditionally, which is true only on Vercel. On ECS or a laptop it named a
+   * mechanism that was not in use, which is worse than saying nothing when the
+   * screen exists to diagnose credential problems.
+   */
+  readonly host: HostInfo
+  /** True when a hub role is configured, so there is an extra hop to explain. */
+  readonly usesHubRole: boolean
 }
 
 let cached: ResolvedSource | null = null
@@ -56,6 +67,8 @@ export function resolveSource(): ResolvedSource {
       isSeed: true,
       fallbackReason: aws.reason,
       connections: [],
+      host: detectHost(),
+      usesHubRole: false,
     }
     return cached
   }
@@ -75,6 +88,8 @@ export function resolveSource(): ResolvedSource {
     budget,
     connections: aws.config.connections,
     checkAll: () => checkConnections(provider, aws.config.connections),
+    host: detectHost(),
+    usesHubRole: Boolean(aws.config.hubRoleArn),
   }
   return cached
 }

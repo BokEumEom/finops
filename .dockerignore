@@ -1,0 +1,24 @@
+# Everything the build produces itself, plus everything it must never see.
+node_modules
+.next
+.git
+.github
+
+# ~65 MB, and regenerated deterministically by `bun run seed`. Copying a stale
+# one from the host would make the image's contents depend on whoever built it.
+data
+
+# Local secrets. `.env.example` is intentionally not excluded — it is the
+# documentation of what can be set.
+.env
+.env.*
+!.env.example
+
+*.log
+*.tsbuildinfo
+coverage
+docs
+deploy
+PLAN.md
+STATE.md
+CONTRIBUTING.md

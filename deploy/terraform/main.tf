@@ -17,9 +17,10 @@ terraform {
 variable "hub_role_arn" {
   type        = string
   description = <<-EOT
-    ARN of the hub role the dashboard assumes first — the role its Vercel OIDC
-    token is trusted to assume. This is the only principal permitted to assume
-    the role created here.
+    ARN of the role the dashboard runs as before it reaches this account. On
+    Vercel that is the hub role its OIDC token is exchanged for; self-hosted it
+    is the ECS task, EKS service-account, or EC2 instance role. Either way it is
+    the only principal permitted to assume the role created here.
   EOT
 
   validation {

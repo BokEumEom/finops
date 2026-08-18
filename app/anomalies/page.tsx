@@ -5,6 +5,20 @@ import { STATUS_COLORS } from '@/lib/colors'
 import { formatCurrency, formatDayLong } from '@/lib/format'
 import { getSource } from '@/lib/source'
 
+/**
+ * Never prerender a page that reads cost data.
+ *
+ * This page takes no search params, so Next was statically exporting it at build
+ * time. Two consequences, both bad: the build called Cost Explorer — billable,
+ * and impossible in a container that has no credentials yet — and the result was
+ * a snapshot of whatever the anomalies were when the image was built, served
+ * forever afterwards as if current.
+ *
+ * Freshness belongs to the three-hour data cache in `lib/cached-source.ts`, not
+ * to the build.
+ */
+export const dynamic = 'force-dynamic'
+
 function severityOf(impact: number): keyof typeof STATUS_COLORS {
   if (impact >= 5000) return 'critical'
   if (impact >= 1500) return 'serious'

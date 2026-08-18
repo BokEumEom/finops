@@ -12,8 +12,8 @@ import { checkExposure } from '@/lib/exposure'
  * A public deployment serving live billing data is the one misconfiguration that
  * looks completely normal from the inside. Say it on the screen.
  */
-export function ExposureNotice() {
-  const warning = checkExposure()
+export function ExposureNotice({ meta }: { meta: SourceMeta }) {
+  const warning = checkExposure({ isSeed: meta.isSeed })
   if (!warning) return null
 
   return (

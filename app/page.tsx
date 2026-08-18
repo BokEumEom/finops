@@ -14,6 +14,9 @@ import { previousRange } from '@/lib/ranges'
 import { getSource } from '@/lib/source'
 import { ExposureNotice, SeedNotice } from './seed-notice'
 
+/** Cost data is never baked into the build. See app/anomalies/page.tsx. */
+export const dynamic = 'force-dynamic'
+
 export default async function OverviewPage({
   searchParams,
 }: {
@@ -87,7 +90,7 @@ export default async function OverviewPage({
 
       <FilterBar />
 
-      <ExposureNotice />
+      <ExposureNotice meta={meta} />
       <SeedNotice meta={meta} />
 
       <section

@@ -1,6 +1,6 @@
 # ADR-0004: Read-only access, federated rather than stored
 
-- **Status:** Accepted
+- **Status:** Accepted; credential resolution extended by ADR-0007
 - **Date:** 2026-08-18
 
 ## Context
@@ -15,11 +15,16 @@ nobody follows.
 
 ## Decision
 
-**Nothing is stored.** Vercel signs an OIDC token per invocation, which is exchanged
-for short-lived AWS credentials via `sts:AssumeRoleWithWebIdentity`, then chained into
-each member account with `sts:AssumeRole` and a per-installation `ExternalId`.
-`@vercel/oidc-aws-credentials-provider` plugs directly into the AWS SDK's `credentials`
-field. There is no `AWS_ACCESS_KEY_ID` environment variable, and there will not be one.
+**Nothing is stored.** How the first credential is obtained depends on the host —
+Vercel signs an OIDC token per invocation and exchanges it via
+`sts:AssumeRoleWithWebIdentity`; a self-hosted deployment uses the task, pod, or
+instance role it already runs as. Either way each member account is then reached
+with `sts:AssumeRole` and a per-installation `ExternalId`. There is no
+`AWS_ACCESS_KEY_ID` environment variable, and there will not be one.
+
+*(The host-dependence was added later — see [ADR-0007](0007-portable-deployment.md).
+This ADR originally described only the Vercel path, and the code took it
+unconditionally, which broke every other host.)*
 
 **Nothing is writable.** The published IAM policy contains only `Get*`, `List*`,
 `Describe*` and `View*` actions. A CI check (`scripts/assert-readonly-policy.ts`) fails
@@ -49,6 +54,9 @@ ingestion run can do. This makes chunked, checkpointed, resumable sync a require
 rather than an optimization — which is the right shape for Vercel's execution limits
 anyway, so the constraint costs little.
 
-**Deferred.** Self-hosting outside Vercel needs a different credential story (instance
-role, IRSA). Not solved here, because self-hosting is not a v1 target — but the
-credential resolution sits behind one function so it can be.
+**Resolved, later than it should have been.** This ADR deferred self-hosting on the
+grounds that the credential resolution "sits behind one function so it can be"
+changed. That was true and insufficient: the function existed but branched on
+*configuration* rather than on the host, so setting a hub role off Vercel failed
+looking for a token that host never issues. A seam is only as good as the thing
+that chooses which side of it to use. See [ADR-0007](0007-portable-deployment.md).

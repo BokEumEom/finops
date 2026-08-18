@@ -7,7 +7,7 @@ Keep it honest even when that is unflattering: the value of this file is that it
 can be trusted without re-reading the code. Update it whenever a milestone
 closes, a decision changes, or a known gap opens or closes.
 
-**Last updated:** 2026-08-18 · commit `778c306`+
+**Last updated:** 2026-08-18 · commit `460b910`+
 
 ---
 
@@ -15,20 +15,21 @@ closes, a decision changes, or a known gap opens or closes.
 
 | | |
 | --- | --- |
-| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane |
+| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment |
 | **Next up** | M4 commitments (only item with a real deadline — see §7) |
-| **Deploy target** | Vercel. GitHub → auto-deploy, owned by @bokeum |
-| **Tests** | 70 passing across 8 files |
-| **Source** | 57 files, 8 test files |
+| **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
+| **Tests** | 92 passing across 9 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
 
 ### Run it
 
 ```bash
+docker run --rm -p 127.0.0.1:3000:3000 $(docker build -q .)   # seeded, zero config
+
 bun install
 bun run dev                          # seeded data, no cloud account needed
 FINOPS_AWS_ENABLED=true bun run dev  # live AWS via the local credential chain
-bun run check                        # everything CI runs, minus cfn-lint
+bun run check                        # everything CI runs, minus cfn-lint and Docker
 ```
 
 ---
@@ -42,8 +43,14 @@ bun run check                        # everything CI runs, minus cfn-lint
 - **AWS adapter** — Cost Explorer → FOCUS. `NetAmortizedCost` → `EffectiveCost`.
   Capabilities declare the 14-day resource window and two-dimension group-by
   ceiling and *refuse* requests past them rather than truncating silently.
-- **Credentials** — Vercel OIDC → `AssumeRoleWithWebIdentity` → cross-account
-  `AssumeRole` + `ExternalId`. No access-key variable is read; a test asserts it.
+- **Credentials, host-aware** — Vercel exchanges its OIDC token; ECS/EKS/EC2 use
+  the task, pod, or instance role; local uses the profile. Then cross-account
+  `AssumeRole` + `ExternalId` everywhere. No access-key variable is read; a test
+  asserts it.
+- **Three deployment targets** — `Dockerfile` (multi-stage, standalone output,
+  non-root, healthcheck), CloudFormation for AWS-hosted identity, and the Vercel
+  OIDC hub. CI builds both image variants, runs one, and asserts the auth gate
+  gates while `/api/health` stays open.
 - **API budget** — Cost Explorer bills per *paginated* request, so pages are
   charged individually and pagination stops at a ceiling instead of running away.
 - **Cache** — three-hour TTL on the live source. This is why M2 needs no database.
@@ -58,6 +65,15 @@ bun run check                        # everything CI runs, minus cfn-lint
 Pointed at account **571279452153** on 2026-08-18: rendered $7,141 effective cost
 over 30 days with a real daily trend and six real anomalies. That run cost about
 **$0.30** in Cost Explorer requests — which is itself the argument for the cache.
+
+The container was built and run, not just written: all seven screens return 200,
+MCP answers, the Docker healthcheck reports `healthy`, the auth gate returns 401
+without credentials and 200 with them, `/api/health` stays open through the gate,
+and a seedless image with no provider configured prints the actionable
+misconfiguration message rather than a missing-table error.
+
+**Not verified end-to-end:** no ECS, EKS, or EC2 stack has been deployed. Those
+templates pass `cfn-lint` and nothing more.
 
 ---
 
@@ -78,23 +94,31 @@ tense and it read as shipped.
 | `provider-conformance` suite | M6 | Deferred until Azure exists to test against |
 | Elasticity metrics | — | Only a seed-generator parameter, no screen |
 | Azure adapter | M6 | The extensibility claim is enforced but unproven |
+| No published container image | — | Users build it themselves; no registry, no tags, no SBOM |
+| AWS deploy templates never deployed | — | `cfn-lint` passes; the trust policies are unexercised |
 
 ---
 
 ## 4. Access control — a stopgap ships, the real thing does not
 
-Vercel Authentication protects preview deployments on every plan, but **the
-production domain stays publicly accessible on Hobby** — protecting it requires
-Pro or Enterprise. A default deployment of this dashboard publishes an
-organization's cloud spend to anyone who finds the URL, and looks entirely normal
-while doing it.
+A default deployment of this dashboard publishes an organization's cloud spend to
+whoever can reach it, and looks entirely normal while doing it. On Vercel that
+means the internet: Deployment Protection covers preview URLs on every plan but
+leaves the **production domain publicly accessible on Hobby**.
 
 **Shipped:** `middleware.ts` gates every route including `/api/mcp` when
 `FINOPS_BASIC_AUTH_USER` and `FINOPS_BASIC_AUTH_PASSWORD` are set. Constant-time
 comparison, edge-runtime safe, no gate at all when unset so local development and
-the seeded demo are unchanged. Verified: 401 without credentials, on a wrong
-username, and on a wrong password; 200 with the right pair. An ungated production
-deployment shows a warning on the Overview (`lib/exposure.ts`).
+the seeded demo are unchanged. Verified in the container: 401 without
+credentials, on a wrong username, and on a wrong password; 200 with the right
+pair; `/api/health` stays open so probes still work.
+
+An ungated production deployment serving **live** data warns on the Overview
+(`lib/exposure.ts`), on any host — this used to key on `VERCEL_ENV` and so never
+fired on Docker or AWS. Seed mode does not warn: there is no bill to disclose,
+and a warning that fires when nothing is at stake trains people to ignore it.
+`FINOPS_AUTH_MODE=external` or `public` are the two ways to say "this is
+deliberate", both explicit and recorded in the environment.
 
 **Not shipped:** identity. There are no users, no roles, no sessions, and no audit
 of who looked at what. One shared password is not an authorization model.
@@ -131,6 +155,7 @@ authentication to protect the screen that edits them.
 
 - **AWS account 571279452153**, region `ap-northeast-2` (Cost Explorer itself is
   pinned to `us-east-1` by the adapter — it exists nowhere else).
+- Docker 29.2.1 available locally. Image sizes: ~379 MB seeded, ~311 MB without.
 - Local credentials are an IAM **user**, `bokeum.eom@bepsolar.com`, with
   **AdministratorAccess** and static access keys in `~/.aws/credentials`. The
   dashboard will happily use it. It should not: see `docs/aws-setup.md` for the
@@ -167,6 +192,12 @@ Everything else — M5, M7 — can happen at any time. This one has a date.
 rather than a future cost. If this deployment is going to be reachable before
 September, auth should come first.
 
+Self-hosting changes that balance but does not remove it. A container behind a
+VPN or an internal load balancer is genuinely lower-risk than a public Vercel
+domain, and `FINOPS_AUTH_MODE=external` now lets an operator say so. What has not
+changed is that there are still no users, no roles, and no audit — so a settings
+UI remains blocked either way.
+
 ---
 
 ## 8. Decisions on record
@@ -179,6 +210,7 @@ September, auth should come first.
 | [0004](docs/adr/0004-read-only-credentials-via-oidc.md) | Read-only access, federated not stored |
 | [0005](docs/adr/0005-bulk-plane-query-engine.md) | Bulk-plane engine deferred; Athena costs the read-only guarantee |
 | [0006](docs/adr/0006-connection-configuration.md) | Connections stay env vars; auth precedes any settings UI |
+| [0007](docs/adr/0007-portable-deployment.md) | Hosting is configuration, not architecture; credentials branch on the host |
 
 Open questions live in [PLAN.md §12](PLAN.md).
 
@@ -200,6 +232,12 @@ running something rather than by reading it.
 | PLAN.md described the allocation mapping layer in the present tense | It does not exist; `allocate()` groups on the raw tag. The caveat is now on the Allocation screen itself, not only in a document. |
 | Pointing the dashboard at a live account cost real money | ~$0.30 of Cost Explorer requests, unplanned. Check `aws sts get-caller-identity` before enabling the AWS path. |
 | The dashboard shipped with no access control at all | Nothing in the product mentioned it, and Vercel leaves production public below Pro. Found by asking what a settings UI would need, not by reviewing security. |
+| A provider-configured `next build` had never succeeded | Six of seven screens were prerendered, so the build called Cost Explorer. Invisible because CI only ever built in seed mode and the live path was only ever exercised with `dev`. Found by building the container. |
+| `/budgets` and `/anomalies` were statically exported | Take no search params, so Next froze them at build time. On Vercel that reads as aggressive caching; in a long-lived container it means serving the anomalies that existed when the image was built. |
+| The hub role always took the Vercel OIDC path | A container setting `FINOPS_AWS_HUB_ROLE_ARN` — the natural thing for multi-account — failed looking for a token that host never issues, and the error said nothing about why. Every test passed, because none ran off Vercel. |
+| The exposure warning keyed on `VERCEL_ENV` | So the one guard against publishing a cloud bill was inert on exactly the hosts where the port is most likely to be open. |
+| Connections claimed "OIDC federation" everywhere | True on one host of four, printed on the screen people open when credentials are not working. |
+| The read-only IAM checker flagged `aws:SourceAccount` | A condition key, not an action. Same class of error as the `ce:` regression, in the opposite direction: over-matching instead of under-matching. Fixed by namespace, not by allowlisting one string. |
 
 ---
 

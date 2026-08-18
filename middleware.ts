@@ -79,11 +79,14 @@ export function middleware(request: NextRequest): NextResponse {
 
 export const config = {
   /**
-   * Everything except Next's own static assets.
+   * Everything except Next's own static assets and the liveness probe.
    *
    * `/api/mcp` is deliberately included: an MCP endpoint that answers cost
    * questions is the same disclosure as the dashboard, in a form that is easier
    * to script. Clients authenticate with an `Authorization: Basic` header.
+   *
+   * `/api/health` is excluded because ECS and Kubernetes probes cannot carry
+   * credentials — which is exactly why that route returns nothing but a status.
    */
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icons.svg).*)'],
+  matcher: ['/((?!_next/static|_next/image|api/health|favicon.ico|icons.svg).*)'],
 }

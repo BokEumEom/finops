@@ -10,7 +10,7 @@
 | **License (proposed)** | Apache-2.0 |
 | **Last updated** | 2026-08-18 |
 | **Canonical data model** | [FOCUS 1.2](https://focus.finops.org/focus-specification/) (ingest), 1.3/1.4 semantics tracked |
-| **Primary deploy target** | Vercel (GitHub push → auto-deploy, owned by @bokeum) |
+| **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel — all first-class, see [ADR-0007](docs/adr/0007-portable-deployment.md) |
 | **Stack** | Next.js App Router · TypeScript · SQLite → libSQL |
 
 ---
@@ -58,11 +58,11 @@ from the shared-cost strategies that ship today.
 
 | # | Goal | How we'll know it's met |
 | --- | --- | --- |
-| G1 | Working, explorable screens before any cloud credential exists | Deployed Vercel URL renders the full dashboard from seeded data; no AWS account needed to develop or demo |
+| G1 | Working, explorable screens before any cloud credential exists | `docker run` or a deployed URL renders the full dashboard from seeded data; no AWS account needed to develop or demo |
 | G2 | Make provider extension a bounded, mechanical task | A new provider is one package implementing one interface + passing a shared conformance suite; zero changes in the UI layer |
 | G3 | Be a *FinOps* tool, not a chart library | Allocation on `EffectiveCost`, showback, tag coverage, budgets, anomalies — mapped to FinOps Framework capabilities |
 | G4 | Expose the same capabilities to AI agents as to humans | MCP server over Streamable HTTP serving FOCUS-shaped tools |
-| G5 | Never hold long-lived cloud credentials | Vercel OIDC federation → short-lived STS credentials; no access keys anywhere |
+| G5 | Never hold long-lived cloud credentials | OIDC federation on Vercel, task/pod/instance roles when self-hosted; short-lived STS everywhere, no access keys |
 | G6 | Be a genuine open-source project, not a personal repo | Apache-2.0, CONTRIBUTING, ADRs, CI on PRs, public roadmap |
 
 ## 4. Non-Goals
@@ -74,9 +74,11 @@ from the shared-cost strategies that ship today.
 - **Not Kubernetes cost allocation (yet).** OpenCost/Kubecost solve this; a future
   adapter may consume their output rather than reimplement it.
 - **No custom ML forecasting.** Use provider-native forecasts first.
-- **Self-hosting is not a v1 target.** Vercel is the single first-class deployment.
-  The `CostStore` seam keeps a Docker path open, but it is neither built nor tested
-  until there is demand. *(See Q3.)*
+- **Not a hosted service we operate.** You run it: `docker run`, an ECS task, or
+  your own Vercel project. Docker and AWS are supported and tested alongside
+  Vercel — this was previously a non-goal and is no longer one.
+- **No published container image (yet).** The `Dockerfile` is in the repo and CI
+  builds it; there is no registry, tag scheme, or SBOM.
 
 ## 5. Design Principles
 
@@ -264,23 +266,34 @@ Tracked as **M7**, with the honest note that shared-cost *strategies* (splitting
 untagged cost) are a different thing from commitment-benefit *redistribution*
 across teams — the latter is also unbuilt.
 
-### 6.7 Credentials on Vercel — OIDC federation
+### 6.7 Credentials — host-aware, never stored
 
-Vercel's OIDC federation is a better fit than the container-role model it replaces,
-because it removes stored credentials entirely rather than merely rotating them.
+The first hop depends on where this runs; the second is identical everywhere.
 
 ```text
 Vercel function
   └─ x-vercel-oidc-token (Vercel-signed, cached ≤45 min)
-       └─ sts:AssumeRoleWithWebIdentity  ──▶  Hub role in the FinOps account
+       └─ sts:AssumeRoleWithWebIdentity ──▶ Hub role
             └─ sts:AssumeRole + ExternalId ──▶ Member account read-only roles
+
+ECS / EKS / EC2 / App Runner
+  └─ task, pod, or instance role  (already an AWS identity)
+       └─ sts:AssumeRole + ExternalId ──▶ Member account read-only roles
+
+Docker / local
+  └─ AWS_PROFILE via the SDK default chain
+       └─ sts:AssumeRole + ExternalId ──▶ Member account read-only roles
 ```
 
-- `@vercel/oidc-aws-credentials-provider` plugs `awsCredentialsProvider()` straight
-  into the AWS SDK `credentials` field.
+`FINOPS_AWS_HUB_ROLE_ARN` inserts the hub hop. It is **required on Vercel** and
+should be **unset when self-hosted on AWS**, where the task role already is an AWS
+identity. `detectHost()` picks the mechanism at run time, so one artifact runs on
+all three.
+
 - **Trust policy must condition on both `:sub` and `:aud`.** A policy that trusts the
   issuer without a `sub` condition lets *any* project on that issuer assume the role —
-  and it fails silently. CI validates the published template against this.
+  and it fails silently. The same applies to the EKS branch, where the issuer alone
+  would admit every service account in the cluster. CI validates both templates.
 - **Role chaining caps sessions at 1 hour**, which bounds how much a single sync run
   can do. Chunked, resumable ingestion (§6.8) is a requirement, not an optimization.
 - No `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` environment variables. Ever.
@@ -293,7 +306,7 @@ ce:GetCostForecast                     ce:GetDimensionValues
 ce:GetTags                             ce:GetCostCategories
 ce:GetAnomalies                        ce:GetAnomalyMonitors
 ce:GetSavingsPlansUtilization          ce:GetReservationUtilization
-budgets:ViewBudget                     budgets:DescribeBudgets
+budgets:ViewBudget
 organizations:ListAccounts             organizations:DescribeOrganization
 bcm-data-exports:GetExport             bcm-data-exports:ListExports
 s3:GetObject, s3:ListBucket            (scoped to the export bucket ARN only)
@@ -341,7 +354,8 @@ Notes: `mcp-handler` v2 requires MCP SDK v2, zod ^4, Node 20+, and is stateless 
 Redis or session store, which suits serverless. The legacy HTTP+SSE transport is gone.
 `awslabs.billing-cost-management-mcp-server` is a possible optional upstream for
 AWS-only surfaces (Cost Optimization Hub, Compute Optimizer) rather than reimplementing
-them — evaluated in M4, since it is a Python process and does not run on Vercel.
+them — evaluated in M4. It is a Python process, so it cannot run inside a Vercel
+function, though a self-hosted deployment could run it as a sidecar.
 
 ## 7. Milestones
 
@@ -399,9 +413,9 @@ boundary actually rejects a provider import from the UI layer.
 | M1.10 | **Connections** — empty state that explains what M2 will add | Honest empty state; no fake "Connect AWS" button that does nothing |
 | M1.11 | Chart/table primitives: accessible palette, light/dark, one visual system | WCAG AA in both themes |
 | M1.12 | `app/api/mcp`: all 8 tools answering from the seeded store | MCP Inspector lists every tool; golden-output tests pass |
-| M1.13 | Vercel config: `vercel.json`, env var documentation, build-time seed step | Deploys from a GitHub push with zero manual configuration |
+| M1.13 | Deploy config: `vercel.json`, env var documentation, build-time seed step | Deploys from a GitHub push with zero manual configuration |
 
-**M1 exit criteria:** deployed Vercel URL, every view reachable and populated,
+**M1 exit criteria:** a reachable deployed URL, every view reachable and populated,
 ≥80% coverage on `packages/*`, and @bokeum has reviewed the screens.
 
 ### M2 — AWS live plane ✅ complete
@@ -523,18 +537,20 @@ TDD is the working mode: failing test first, minimal implementation, refactor.
 - **Docs:** quickstart, IAM/OIDC setup, FOCUS mapping table, adapter authoring guide,
   MCP usage. Publishing the FOCUS mapping table — showing exactly how every number is
   derived — is the credibility differentiator against closed platforms.
-- **Deployment:** GitHub → Vercel auto-deploy, configured and owned by @bokeum.
+- **Deployment:** three supported targets — Docker, AWS (ECS/EKS/EC2), and Vercel.
+  Guides in `docs/deployment/`; CI builds and runs the container image on every PR.
+  The reference Vercel deployment is configured and owned by @bokeum.
 
 ## 10. Risks
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
 | Cost Explorer per-request billing surprises users | High — a cost tool that costs money is a bad look | Caching, per-connection request budget with hard stop, visible request counter, bulk plane preferred once available |
-| SQLite read-only assumption leaks into a write path | High — silent data loss on Vercel | `CostStore` write methods throw on the SQLite driver; M1 has no write path at all |
+| SQLite read-only assumption leaks into a write path | High — silent data loss anywhere the filesystem is ephemeral or read-only | `CostStore` write methods throw on the SQLite driver; M1 has no write path at all; the container runs as an unprivileged user with nothing writable |
 | OIDC trust policy misconfigured without a `sub` condition | High — any project on the issuer could assume the role | Published template conditions on `sub` + `aud`; CI asserts it; documented as a named failure mode |
-| Vercel duration limits break large-estate ingestion | Medium | Chunked + checkpointed + advisory-locked from the start; Vercel Workflow as documented escalation |
+| Vercel duration limits break large-estate ingestion | Medium — Vercel only; a container has no such limit | Chunked + checkpointed + advisory-locked from the start; Vercel Workflow as documented escalation |
 | The abstraction leaks and Azure needs UI changes | High — kills G2 | M6 is an explicit gate; boundary lint + conformance suite enforce it from M1 |
-| Billing data leaving the customer's AWS account | Medium — blocks some enterprise adoption | Stated openly in the README; `CostStore` seam keeps a self-host path viable. Athena would keep the data in-account but costs the read-only guarantee — see ADR-0005 |
+| Billing data leaving the customer's AWS account | Medium — blocks some enterprise adoption | Self-hosting on Docker or ECS keeps everything in-account and is now supported and tested (ADR-0007). Athena would go further but costs the read-only guarantee — see ADR-0005 |
 | Scope creep into "yet another dashboard" | Medium | Non-goals are binding; optimization deferred to M4; no automation ever |
 | Single-maintainer bus factor | Medium | ADRs capture reasoning; seed mode means contributors need no AWS account |
 

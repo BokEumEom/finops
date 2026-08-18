@@ -22,7 +22,16 @@ export default async function ConnectionsPage() {
 
   const health = (await resolved.checkAll?.()) ?? []
   const healthy = health.filter((h) => h.health.ok).length
-  const usesFederation = resolved.connections.some((c) => c.roleArn)
+  const { host } = resolved
+
+  // Describe the path actually in use. Stating "OIDC federation" everywhere was
+  // wrong on every host but Vercel, on the one screen people open when
+  // credentials are not working.
+  const hops = [
+    host.credentialSource,
+    ...(resolved.usesHubRole ? ['hub role'] : []),
+    ...(resolved.connections.some((c) => c.roleArn) ? ['member role + ExternalId'] : []),
+  ]
 
   return (
     <>
@@ -34,9 +43,9 @@ export default async function ConnectionsPage() {
       <div className="grid grid-4" style={{ margin: '20px 0 16px' }}>
         <StatTile label="Accounts connected" value={`${healthy} / ${health.length}`} />
         <StatTile
-          label="Credential model"
-          value={usesFederation ? 'OIDC federation' : 'Host identity'}
-          foot={<span>no stored keys</span>}
+          label="Running on"
+          value={host.label}
+          foot={<span>{hops.join(' → ')}</span>}
         />
         <StatTile
           label="API spend this instance"
@@ -121,9 +130,10 @@ export default async function ConnectionsPage() {
             fails the build if that stops being true.
           </li>
           <li>
-            Hold no credential. Each request exchanges this deployment&rsquo;s Vercel OIDC token
-            for a short-lived STS session, then chains into the member account role with an{' '}
-            <code>ExternalId</code>.
+            Hold no credential. This deployment&rsquo;s identity comes from{' '}
+            {host.credentialSource}, and each member account is reached by a short-lived STS
+            session guarded with an <code>ExternalId</code>. There is no{' '}
+            <code>AWS_ACCESS_KEY_ID</code> variable on any host.
           </li>
           <li>
             Refuse to overspend. Cost Explorer bills per paginated request, so results are cached
@@ -168,8 +178,9 @@ function SeedState({ reason }: { reason?: string }) {
               Terraform module) into each account you want to read.
             </li>
             <li>
-              Set <code>FINOPS_AWS_HUB_ROLE_ARN</code> to the role your Vercel OIDC token is
-              trusted to assume.
+              On Vercel, set <code>FINOPS_AWS_HUB_ROLE_ARN</code> to the role your OIDC token is
+              trusted to assume. Self-hosted on AWS, leave it unset — the task, pod, or instance
+              role already is the identity.
             </li>
             <li>
               Set <code>FINOPS_AWS_ACCOUNTS</code> to a JSON array of{' '}

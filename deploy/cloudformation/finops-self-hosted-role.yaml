@@ -1,0 +1,212 @@
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: >-
+  Identity for a FinOps Dashboard that runs ON AWS — ECS/Fargate, App Runner,
+  EKS, or EC2 — rather than on Vercel.
+
+  There is no OIDC provider and no federation here. The workload already has an
+  AWS identity, so this template just creates the role it runs as and attaches
+  the read-only cost permissions to it.
+
+  Leave FINOPS_AWS_HUB_ROLE_ARN UNSET when using this. That variable exists for
+  hosts that must trade an external token for an AWS identity; a task or instance
+  role already is one, and setting it would add a pointless STS hop.
+
+  For a single account this is the only template you need. For an organization,
+  set GrantCrossAccountAssume=true here and deploy finops-readonly-role.yaml into
+  each member account with this role's ARN as HubRoleArn.
+
+Parameters:
+  Workload:
+    Type: String
+    Default: ECS
+    AllowedValues: [ECS, EKS, EC2]
+    Description: >-
+      Which AWS compute runs the dashboard. This only changes who is allowed to
+      assume the role; the permissions are identical.
+
+  RoleName:
+    Type: String
+    Default: FinOpsDashboardTask
+
+  EksOidcProviderArn:
+    Type: String
+    Default: ''
+    Description: >-
+      EKS only. The cluster's IAM OIDC provider ARN, from
+      `aws eks describe-cluster --name <cluster> --query cluster.identity.oidc.issuer`
+      registered as an IAM OIDC provider. Leave empty for ECS or EC2.
+
+  EksNamespace:
+    Type: String
+    Default: finops
+    Description: EKS only. Kubernetes namespace of the dashboard's service account.
+
+  EksServiceAccount:
+    Type: String
+    Default: finops-dashboard
+    Description: EKS only. Name of the service account annotated with this role.
+
+  GrantCrossAccountAssume:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: >-
+      Multi-account only. Adds sts:AssumeRole so this role can chain into the
+      FinOpsDashboardReadOnly role in member accounts. Leave false for a single
+      account, where this role reads directly.
+
+  MemberRoleName:
+    Type: String
+    Default: FinOpsDashboardReadOnly
+    Description: Name of the member-account role, when cross-account is enabled.
+
+Conditions:
+  IsEks: !Equals [!Ref Workload, 'EKS']
+  IsEcs: !Equals [!Ref Workload, 'ECS']
+  IsEc2: !Equals [!Ref Workload, 'EC2']
+  CrossAccount: !Equals [!Ref GrantCrossAccountAssume, 'true']
+  SingleAccount: !Equals [!Ref GrantCrossAccountAssume, 'false']
+
+Resources:
+  FinOpsTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      Description: >-
+        Identity of a self-hosted FinOps Dashboard. Holds no credential of its
+        own; the platform mints short-lived sessions for it.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument: !If
+        - IsEks
+        # Written as a !Sub'd JSON string, not YAML: the condition keys embed the
+        # OIDC issuer host, and CloudFormation does not evaluate intrinsic
+        # functions in map keys. The YAML form parses locally and fails at deploy.
+        #
+        # Both conditions are load-bearing. Checking the issuer without `sub`
+        # lets ANY service account in the cluster assume this role, and it fails
+        # open — everything works, so nothing tells you.
+        - !Sub
+          - |
+            {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Principal": { "Federated": "${EksOidcProviderArn}" },
+                  "Action": "sts:AssumeRoleWithWebIdentity",
+                  "Condition": {
+                    "StringEquals": {
+                      "${Issuer}:aud": "sts.amazonaws.com",
+                      "${Issuer}:sub": "system:serviceaccount:${EksNamespace}:${EksServiceAccount}"
+                    }
+                  }
+                }
+              ]
+            }
+          - Issuer: !Select [1, !Split ['oidc-provider/', !Ref EksOidcProviderArn]]
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Principal:
+                Service: !If [IsEcs, 'ecs-tasks.amazonaws.com', 'ec2.amazonaws.com']
+              Action: sts:AssumeRole
+              Condition:
+                StringEquals:
+                  # Without this, any ECS task in any account could be pointed at
+                  # this role by a misconfigured trust — the confused-deputy
+                  # problem, in the form AWS documents for service principals.
+                  aws:SourceAccount: !Ref AWS::AccountId
+
+      Policies:
+        # Single-account: this role reads cost data directly.
+        - !If
+          - SingleAccount
+          - PolicyName: FinOpsCostRead
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Sid: CostExplorerRead
+                  Effect: Allow
+                  Action:
+                    - ce:GetCostAndUsage
+                    - ce:GetCostAndUsageWithResources
+                    - ce:GetCostForecast
+                    - ce:GetDimensionValues
+                    - ce:GetTags
+                    - ce:GetCostCategories
+                    - ce:GetAnomalies
+                    - ce:GetAnomalyMonitors
+                    - ce:GetAnomalySubscriptions
+                    - ce:GetSavingsPlansUtilization
+                    - ce:GetSavingsPlansCoverage
+                    - ce:GetReservationUtilization
+                    - ce:GetReservationCoverage
+                    - ce:ListCostCategoryDefinitions
+                  Resource: '*'
+
+                - Sid: BudgetsRead
+                  Effect: Allow
+                  Action:
+                    # ViewBudget is the IAM action that authorizes the DescribeBudgets
+                    # API. "budgets:DescribeBudgets" looks right and does not exist.
+                    - budgets:ViewBudget
+                  Resource: '*'
+
+                - Sid: OrganizationsRead
+                  Effect: Allow
+                  Action:
+                    - organizations:ListAccounts
+                    - organizations:DescribeOrganization
+                  Resource: '*'
+          - !Ref AWS::NoValue
+
+        # Multi-account: this role only hops; the member roles hold the reads.
+        - !If
+          - CrossAccount
+          - PolicyName: FinOpsAssumeMemberRoles
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Sid: AssumeMemberReadOnlyRoles
+                  Effect: Allow
+                  Action: sts:AssumeRole
+                  # Scoped to the one role name, so this cannot become a
+                  # general-purpose key to the organization.
+                  Resource: !Sub 'arn:${AWS::Partition}:iam::*:role/${MemberRoleName}'
+          - !Ref AWS::NoValue
+
+  # EC2 reaches a role through an instance profile, not directly.
+  FinOpsInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Condition: IsEc2
+    Properties:
+      InstanceProfileName: !Ref RoleName
+      Roles:
+        - !Ref FinOpsTaskRole
+
+Outputs:
+  RoleArn:
+    Description: >-
+      ECS: set as the task role (not the execution role). EKS: annotate the
+      service account with eks.amazonaws.com/role-arn. EC2: use the instance
+      profile below.
+    Value: !GetAtt FinOpsTaskRole.Arn
+
+  InstanceProfileArn:
+    Condition: IsEc2
+    Description: Attach this to the instance running the dashboard.
+    Value: !GetAtt FinOpsInstanceProfile.Arn
+
+  HubRoleArnVariable:
+    Description: What to put in FINOPS_AWS_HUB_ROLE_ARN.
+    Value: >-
+      Nothing. Leave it unset — this role IS the deployment's identity, and the
+      AWS SDK default chain finds it without configuration.
+
+  NextStep:
+    Description: What to do next.
+    Value: !If
+      - SingleAccount
+      - 'Single account: run the container with FINOPS_AWS_ENABLED=true and leave FINOPS_AWS_ACCOUNTS unset.'
+      - 'Multi-account: deploy finops-readonly-role.yaml into each member account with this ARN as HubRoleArn, then set FINOPS_AWS_ACCOUNTS.'

@@ -29,6 +29,10 @@ coverage
 playwright-report
 test-results
 
+# Terraform provider cache — hundreds of MB, restored by `terraform init`.
+# The lock file IS committed, so CI resolves the same provider versions.
+deploy/terraform/.terraform/
+
 # Editor
 .vscode/*
 !.vscode/extensions.json

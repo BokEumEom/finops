@@ -6,10 +6,11 @@ export { listAwsBudgets } from './budgets'
 export {
   assumeMemberRole,
   resolveHostCredentials,
+  resolveHubStrategy,
   toProviderError,
   __resetCredentialCache,
 } from './credentials'
-export type { CredentialContext } from './credentials'
+export type { CredentialContext, HubStrategy } from './credentials'
 export {
   DIMENSION_BY_COLUMN,
   METRIC_BY_COLUMN,

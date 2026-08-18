@@ -21,6 +21,9 @@ const GROUP_OPTIONS: readonly DimensionColumn[] = [
   'PricingUnit',
 ]
 
+/** Cost data is never baked into the build. See app/anomalies/page.tsx. */
+export const dynamic = 'force-dynamic'
+
 export default async function ExplorerPage({
   searchParams,
 }: {

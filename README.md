@@ -6,9 +6,10 @@ Open-source, provider-agnostic cloud cost visibility and allocation, built on th
 AWS first — but every screen reads FOCUS rows and nothing else, so adding Azure is
 writing one adapter, not rewriting the dashboard.
 
-> **Status: milestone 2.** AWS is live — Cost Explorer through OIDC federation,
-> with no stored credential and no database. With nothing configured it runs on a
-> generated dataset and says so on every screen. See [PLAN.md](PLAN.md).
+> **Status: milestone 2.** AWS is live — Cost Explorer with no stored credential
+> and no database. Runs under Docker, on AWS, or on Vercel. With nothing
+> configured it uses a generated dataset and says so on every screen. See
+> [PLAN.md](PLAN.md).
 
 ---
 
@@ -42,7 +43,13 @@ sends people to clean the cheapest corner of the estate first.
 
 ## Quick start
 
-Requires [Bun](https://bun.sh) and Node 20+. No AWS account, no credentials.
+No AWS account, no credentials, nothing to configure:
+
+```bash
+docker run --rm -p 127.0.0.1:3000:3000 $(docker build -q .)
+```
+
+Or from source, with [Bun](https://bun.sh) and Node 20+:
 
 ```bash
 bun install
@@ -58,6 +65,20 @@ bun run check      # typecheck + lint + read-only IAM assertion + tests
 bun run seed:force # regenerate the dataset unconditionally
 ```
 
+## Deploying
+
+Hosting is configuration, not architecture — this is an ordinary Next.js server.
+Where it runs decides two things only: how it obtains an AWS identity, and who
+can reach it.
+
+| | [Docker](docs/deployment/docker.md) | [AWS](docs/deployment/aws.md) | [Vercel](docs/deployment/vercel.md) |
+| --- | --- | --- | --- |
+| AWS identity | mounted profile, or a role you assume | task / pod / instance role | OIDC token, exchanged per request |
+| `FINOPS_AWS_HUB_ROLE_ARN` | optional | **leave unset** | required |
+| Exposure | whatever you publish | your load balancer | public by default below Pro |
+
+Start at **[docs/deployment/](docs/deployment/README.md)**.
+
 ### Connecting AWS
 
 Locally, if the `aws` CLI already works, this is one variable:
@@ -66,25 +87,17 @@ Locally, if the `aws` CLI already works, this is one variable:
 FINOPS_AWS_ENABLED=true bun run dev
 ```
 
-For Vercel, create the identity provider and hub role once — no credential is
-stored anywhere:
-
-```bash
-aws cloudformation deploy \
-  --template-file deploy/cloudformation/finops-vercel-oidc-hub.yaml \
-  --stack-name finops-vercel-hub --capabilities CAPABILITY_NAMED_IAM \
-  --parameter-overrides VercelTeamSlug=<slug> VercelProjectName=finops-dashboard
-```
-
-then set `FINOPS_AWS_HUB_ROLE_ARN` to the ARN it outputs.
+Self-hosted on AWS it is the same variable — the task role is the identity, so
+there is no federation to configure. Only Vercel needs a hub role, because a
+function has no ambient AWS identity to fall back on.
 
 Connections are configured through environment variables and there is no settings
 UI. That follows from having no database, and from having no authentication to
 protect such a screen — the reasoning and the path out are in
 [ADR-0006](docs/adr/0006-connection-configuration.md).
 
-Full walkthrough, multi-account setup, cost expectations, and troubleshooting:
-**[docs/aws-setup.md](docs/aws-setup.md)**.
+Credentials, IAM roles, multi-account setup, cost expectations, and
+troubleshooting: **[docs/aws-setup.md](docs/aws-setup.md)**.
 
 ## Architecture
 
@@ -93,7 +106,7 @@ app/                  Next.js App Router — dashboard + MCP endpoint
 lib/                  View state, formatting, colour, source resolution
 packages/focus/       FOCUS 1.2 schema and types        ← the only cost vocabulary
 packages/core/        Allocation engine, CostSource + CostProvider contracts
-packages/provider-aws/  Cost Explorer adapter + OIDC credential chain
+packages/provider-aws/  Cost Explorer adapter + host-aware credential chain
 packages/registry/    Composition root — the only place that names a provider
 packages/store/       libSQL driver for the seeded dataset
 packages/seed/        Synthetic dataset generator
@@ -120,9 +133,9 @@ a few cents rather than history).
 
 That is also why the build skips it. Generating the dataset takes ~14 seconds and
 produces a 65 MB file; a provider-backed deployment reads none of it, so
-`shouldBundleSeed()` leaves it out and nothing traces it into a serverless
-function. Set `FINOPS_FORCE_SEED=true` to keep both paths available in one
-deployment.
+`shouldBundleSeed()` leaves it out — nothing traces it into a serverless function,
+and the container image drops from ~379 MB to ~311 MB. Set
+`FINOPS_FORCE_SEED=true` to keep both paths available in one artifact.
 
 The seed exists for three reasons, all of them about people rather than
 technology: contributors can run the project without a cloud account, screenshots
@@ -131,11 +144,12 @@ underneath them.
 
 ### Seed storage: SQLite now, libSQL later
 
-Vercel functions have no persistent filesystem — each invocation gets its own
-ephemeral `/tmp`, so a SQLite file written at runtime is lost. A read-only `.db`
-shipped *inside the build artifact* is a supported pattern and is exactly what a
-seeded phase needs. libSQL speaks the same dialect over HTTP, so moving to a writable
-hosted database is a connection-string change behind `CostStore`, not a query rewrite.
+The seed is a read-only `.db` shipped *inside the build artifact*, never written
+at runtime. That is what makes one artifact run everywhere: Vercel functions have
+no persistent filesystem, and the container runs as an unprivileged user with
+nothing writable. libSQL speaks the same dialect over HTTP, so moving to a
+writable hosted database is a connection-string change behind `CostStore`, not a
+query rewrite.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -173,28 +187,42 @@ authoritative.
 
 ### Protect the deployment before pointing it at a live account
 
-There is no built-in identity system yet. Vercel Authentication covers preview
-deployments on every plan but leaves the **production domain public below Pro**,
-so a default deployment serves your cloud bill to anyone with the URL.
+There is no built-in identity system yet, and a default deployment serves your
+cloud bill to whoever can reach it. On Vercel that is the internet: Deployment
+Protection covers preview URLs on every plan but leaves the **production domain
+public below Pro**.
 
-Either enable Deployment Protection for *all* deployments, or set the built-in
-gate, which works on any plan and also covers `/api/mcp`:
+Set the built-in gate, which works on every host and also covers `/api/mcp`:
 
 ```
 FINOPS_BASIC_AUTH_USER=finops
 FINOPS_BASIC_AUTH_PASSWORD=<something long>
 ```
 
-An ungated production deployment shows a warning on the Overview. Basic auth is a
-stopgap; SSO with viewer/admin roles is the real answer and is a prerequisite for
-any settings UI — see [ADR-0006](docs/adr/0006-connection-configuration.md).
+If a reverse proxy, VPN, or ALB authorizer already authenticates requests, record
+that with `FINOPS_AUTH_MODE=external`. An ungated production deployment serving
+live data shows a warning on the Overview; a seeded one does not, because there
+is nothing real to disclose.
+
+Basic auth is a stopgap. SSO with viewer/admin roles is the real answer and is a
+prerequisite for any settings UI — see
+[ADR-0006](docs/adr/0006-connection-configuration.md).
+
+`/api/health` is the only unauthenticated route, because container probes cannot
+present credentials. It returns a status and nothing else.
 
 ### Credentials
 
-No cloud credential is ever stored. This deployment's Vercel OIDC token is
-exchanged for short-lived STS credentials via `sts:AssumeRoleWithWebIdentity`,
-then chained into member accounts with a per-installation `ExternalId`. There is
-no `AWS_ACCESS_KEY_ID` environment variable, and a test asserts one is never read.
+No cloud credential is ever stored, on any host. A Vercel deployment exchanges
+its per-invocation OIDC token via `sts:AssumeRoleWithWebIdentity`; a self-hosted
+one uses the task, pod, or instance role it already runs as. Either way, member
+accounts are reached by `sts:AssumeRole` with a per-installation `ExternalId`.
+There is no `AWS_ACCESS_KEY_ID` environment variable, and a test asserts one is
+never read.
+
+Which path is actually in use is stated on the Connections page — it used to
+claim OIDC federation everywhere, which was true on exactly one host. See
+[ADR-0007](docs/adr/0007-portable-deployment.md).
 
 The published IAM policy contains only `Get*`, `List*`, `Describe*` and `View*`
 actions, and `bun run check:iam` fails the build if that stops being true. This

@@ -19,6 +19,9 @@ function isStrategy(value: string | undefined): value is SharedCostStrategy {
   return SHARED_COST_STRATEGIES.some((s) => s.id === value)
 }
 
+/** Cost data is never baked into the build. See app/anomalies/page.tsx. */
+export const dynamic = 'force-dynamic'
+
 export default async function AllocationPage({
   searchParams,
 }: {

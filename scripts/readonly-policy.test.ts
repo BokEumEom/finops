@@ -46,6 +46,34 @@ describe('read-only policy scanner', () => {
     expect(scanPolicy('  Action: sts:AssumeRole\n', 'probe.yaml').violations).toEqual([])
   })
 
+  it.each(['aws:SourceAccount', 'aws:SourceArn', 'aws:PrincipalOrgID'])(
+    'does not mistake the condition key %s for an action',
+    (key) => {
+      // These tighten a trust policy rather than granting anything. `aws:` is the
+      // global condition-key namespace and holds no IAM actions at all, so it is
+      // skipped by namespace — an allowlist of individual keys would fail the
+      // build the first time a template needed one nobody had enumerated.
+      const result = scanPolicy(`      ${key}: !Ref AWS::AccountId\n`, 'probe.yaml')
+
+      expect(result.violations).toEqual([])
+      expect(result.actionsChecked).toBe(0)
+    },
+  )
+
+  it('still rejects a write action on the same line as a condition key', () => {
+    const result = scanPolicy('  aws:SourceAccount / ec2:TerminateInstances\n', 'probe.yaml')
+
+    expect(result.violations.map((v) => v.action)).toEqual(['ec2:TerminateInstances'])
+  })
+
+  it('passes the self-hosted CloudFormation template', () => {
+    const content = readFileSync('deploy/cloudformation/finops-self-hosted-role.yaml', 'utf8')
+    const result = scanPolicy(content, 'finops-self-hosted-role.yaml')
+
+    expect(result.violations).toEqual([])
+    expect(result.actionsChecked).toBeGreaterThan(15)
+  })
+
   it('ignores actions named only in comments', () => {
     const result = scanPolicy('  # never grant ec2:TerminateInstances here\n', 'probe.yaml')
 

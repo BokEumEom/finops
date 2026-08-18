@@ -14,6 +14,9 @@ export {
 } from './api-budget'
 export type { ApiBudget, ApiBudgetOptions } from './api-budget'
 
+export { detectHost } from './host'
+export type { HostInfo, HostPlatform } from './host'
+
 export { ProviderError } from './provider/types'
 export type {
   Anomaly,

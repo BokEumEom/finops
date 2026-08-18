@@ -1,25 +1,34 @@
 import { STSClient, AssumeRoleCommand } from '@aws-sdk/client-sts'
 import { awsCredentialsProvider } from '@vercel/oidc-aws-credentials-provider'
 import type { AwsCredentialIdentity, AwsCredentialIdentityProvider } from '@aws-sdk/types'
-import { ProviderError } from '@finops/core'
+import { ProviderError, detectHost, type HostInfo } from '@finops/core'
 
 /**
  * Getting AWS credentials without ever holding one.
  *
- * Two hops:
+ * There are two hops, and the *first* one depends on where this is deployed:
  *
- *   Vercel OIDC token  --AssumeRoleWithWebIdentity-->  hub role
- *   hub role           --AssumeRole + ExternalId   -->  member account role
+ *   Vercel:      OIDC token   --AssumeRoleWithWebIdentity--> hub role
+ *   ECS/EKS/EC2: task role    --AssumeRole-----------------> hub role
+ *   Local:       AWS_PROFILE  --AssumeRole-----------------> hub role
  *
- * Nothing is stored, so there is no key to leak, rotate, or find in a git
- * history. Locally the SDK's default chain takes the place of the first hop, so
- * a contributor with `AWS_PROFILE` set works unchanged.
+ *   then, for multi-account:
+ *   hub role     --AssumeRole + ExternalId--> member account role
+ *
+ * The host-dependence is the point. This used to take the Vercel path whenever a
+ * hub role was configured, so a container that set `FINOPS_AWS_HUB_ROLE_ARN` —
+ * the natural thing to do for multi-account — failed looking for a Vercel token
+ * it was never going to have. Nothing about the error said so.
+ *
+ * No long-lived credential is stored on any path.
  */
 
 export interface CredentialContext {
-  /** Role reached by exchanging the Vercel OIDC token. Absent locally. */
+  /** Role the deployment's own identity is trusted to assume. Optional. */
   readonly hubRoleArn?: string
   readonly region: string
+  /** Override for tests. Detected from the environment otherwise. */
+  readonly host?: HostInfo
 }
 
 /** Chained sessions cap at one hour, so cache just short of that. */
@@ -34,22 +43,53 @@ interface CachedCredentials {
 const cache = new Map<string, CachedCredentials>()
 
 /**
+ * How this deployment reaches its hub role.
+ *
+ * Exposed so the Connections screen can state the credential path in words the
+ * operator can check against their own infrastructure, rather than asserting
+ * "OIDC federation" on a host that has no such thing.
+ */
+export type HubStrategy =
+  /** No hub role: the ambient credential chain is the identity. */
+  | { readonly kind: 'ambient' }
+  /** Trade the per-invocation OIDC token for the hub role. */
+  | { readonly kind: 'oidc'; readonly roleArn: string }
+  /** Assume the hub role using whatever identity the host already has. */
+  | { readonly kind: 'assume'; readonly roleArn: string }
+
+export function resolveHubStrategy(context: CredentialContext): HubStrategy {
+  if (!context.hubRoleArn) return { kind: 'ambient' }
+
+  const host = context.host ?? detectHost()
+  return host.federatesWithOidc
+    ? { kind: 'oidc', roleArn: context.hubRoleArn }
+    : { kind: 'assume', roleArn: context.hubRoleArn }
+}
+
+/**
  * The identity this deployment runs as.
  *
- * On Vercel that is the OIDC federation path. `@vercel/oidc-aws-credentials-provider`
- * reads the per-invocation token and exchanges it, so the returned provider is a
- * function the SDK calls when it needs fresh credentials — not a value to hold.
+ * Returns a provider function the SDK calls when it needs fresh credentials, not
+ * a value to hold. `undefined` means "use the SDK default chain", which is the
+ * correct answer on every host that already has a role attached.
  */
 export function resolveHostCredentials(
   context: CredentialContext,
 ): AwsCredentialIdentityProvider | undefined {
-  if (!context.hubRoleArn) {
-    // No hub role configured: fall through to the SDK default chain, which picks
-    // up AWS_PROFILE locally and a task/instance role elsewhere.
-    return undefined
-  }
+  const strategy = resolveHubStrategy(context)
 
-  return awsCredentialsProvider({ roleArn: context.hubRoleArn })
+  switch (strategy.kind) {
+    case 'ambient':
+      return undefined
+
+    case 'oidc':
+      return awsCredentialsProvider({ roleArn: strategy.roleArn })
+
+    case 'assume':
+      // Ambient identity → hub role. The SDK calls this lazily and re-calls it
+      // after expiry, so the cache below is what stops one STS call per request.
+      return () => assumeRole({ hop: 'hub', roleArn: strategy.roleArn, region: context.region })
+  }
 }
 
 /**
@@ -64,25 +104,53 @@ export async function assumeMemberRole(
   roleArn: string,
   externalId: string | undefined,
 ): Promise<AwsCredentialIdentity> {
-  const key = `${roleArn}|${externalId ?? ''}`
+  const hostCredentials = resolveHostCredentials(context)
+
+  return assumeRole({
+    hop: 'member',
+    roleArn,
+    region: context.region,
+    ...(externalId ? { externalId } : {}),
+    ...(hostCredentials ? { credentials: hostCredentials } : {}),
+  })
+}
+
+interface AssumeRoleRequest {
+  /** Which hop this is. Only affects the advice given when it fails. */
+  readonly hop: 'hub' | 'member'
+  readonly roleArn: string
+  readonly region: string
+  readonly externalId?: string
+  /** Identity to assume *from*. Omitted means the SDK default chain. */
+  readonly credentials?: AwsCredentialIdentityProvider
+}
+
+/**
+ * One cached `sts:AssumeRole` hop, shared by both the hub and member hops.
+ *
+ * Both hops have identical caching requirements and identical failure
+ * translation; keeping one implementation is what stops the hub hop from
+ * quietly acquiring a per-request STS call the member hop does not have.
+ */
+async function assumeRole(request: AssumeRoleRequest): Promise<AwsCredentialIdentity> {
+  const key = `${request.roleArn}|${request.externalId ?? ''}`
   const cached = cache.get(key)
   if (cached && cached.expiresAt - REFRESH_MARGIN_MS > Date.now()) {
     return cached.credentials
   }
 
-  const hostCredentials = resolveHostCredentials(context)
   const sts = new STSClient({
-    region: context.region,
-    ...(hostCredentials ? { credentials: hostCredentials } : {}),
+    region: request.region,
+    ...(request.credentials ? { credentials: request.credentials } : {}),
   })
 
   try {
     const response = await sts.send(
       new AssumeRoleCommand({
-        RoleArn: roleArn,
+        RoleArn: request.roleArn,
         RoleSessionName: 'finops-dashboard',
         DurationSeconds: SESSION_SECONDS,
-        ...(externalId ? { ExternalId: externalId } : {}),
+        ...(request.externalId ? { ExternalId: request.externalId } : {}),
       }),
     )
 
@@ -105,7 +173,7 @@ export async function assumeMemberRole(
 
     return credentials
   } catch (error) {
-    throw toProviderError(error, roleArn)
+    throw toProviderError(error, request.roleArn, request.hop === 'member')
   }
 }
 
@@ -114,20 +182,29 @@ export async function assumeMemberRole(
  *
  * The raw errors are unhelpful in the specific case that matters most: an
  * ExternalId mismatch and a missing trust policy both surface as AccessDenied,
- * so the message says which to check.
+ * so the message says which to check. The hub hop gets different advice, because
+ * its trust policy names a platform identity rather than another role.
  */
-export function toProviderError(error: unknown, roleArn?: string): ProviderError {
+export function toProviderError(
+  error: unknown,
+  roleArn?: string,
+  isMemberHop = true,
+): ProviderError {
   const name = (error as { name?: string })?.name ?? ''
   const message = (error as { message?: string })?.message ?? String(error)
 
   if (name === 'AccessDenied' || name === 'AccessDeniedException') {
+    if (!roleArn) return new ProviderError('forbidden', `Access denied: ${message}`, { cause: error })
+
     return new ProviderError(
       'forbidden',
-      roleArn
+      isMemberHop
         ? 'Access denied assuming the member role. Check that the role trusts this ' +
           'deployment’s hub role and that the ExternalId matches exactly — a mismatch ' +
           'and a missing trust policy both surface as AccessDenied.'
-        : `Access denied: ${message}`,
+        : 'Access denied assuming the hub role. Check that its trust policy names this ' +
+          'deployment’s identity: the Vercel OIDC provider on Vercel, or the task, pod, ' +
+          'or instance role principal when self-hosted.',
       { cause: error },
     )
   }

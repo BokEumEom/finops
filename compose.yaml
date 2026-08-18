@@ -1,0 +1,43 @@
+# Local run, two ways.
+#
+#   docker compose up                     seeded demo, no cloud account
+#   docker compose --profile aws up aws   live AWS through your own credentials
+#
+# See docs/deployment/docker.md.
+
+services:
+  # Synthetic FOCUS data. Nothing to configure, nothing to leak.
+  dashboard:
+    build:
+      context: .
+    ports:
+      - '127.0.0.1:3000:3000'
+    environment:
+      # Seed mode publishes no real spend, so no gate is needed to run it.
+      FINOPS_AUTH_MODE: public
+    restart: unless-stopped
+
+  # Live AWS, reading with the credentials already on this machine.
+  #
+  # ~/.aws is mounted read-only. Check `aws sts get-caller-identity` first: the
+  # SDK will happily use an administrator identity, which is far more than the
+  # handful of Get* calls this makes. docs/aws-setup.md has the read-only profile.
+  aws:
+    profiles: ['aws']
+    build:
+      context: .
+      args:
+        FINOPS_AWS_ENABLED: 'true' # skip generating the 65 MB seed
+    ports:
+      - '127.0.0.1:3000:3000'
+    environment:
+      FINOPS_AWS_ENABLED: 'true'
+      AWS_PROFILE: ${AWS_PROFILE:-default}
+      # Cost Explorer bills $0.01 per paginated request. This is the per-instance
+      # ceiling, not a budget alert — past it, calls are refused.
+      FINOPS_API_BUDGET_USD: ${FINOPS_API_BUDGET_USD:-2}
+      FINOPS_BASIC_AUTH_USER: ${FINOPS_BASIC_AUTH_USER:-}
+      FINOPS_BASIC_AUTH_PASSWORD: ${FINOPS_BASIC_AUTH_PASSWORD:-}
+    volumes:
+      - ${HOME}/.aws:/home/node/.aws:ro
+    restart: unless-stopped
