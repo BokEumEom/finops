@@ -3,10 +3,13 @@ import { DeltaBars } from '@/components/chart/DeltaBars'
 import { Waterfall } from '@/components/chart/Waterfall'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
+import { PeriodSelect } from '@/components/ui/PeriodSelect'
+import { QuickPicks } from '@/components/ui/QuickPicks'
 import { StatTile } from '@/components/ui/StatTile'
 import { buildColorScale } from '@/lib/colors'
 import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
 import { getSource } from '@/lib/source'
+import { quickPicks } from '@/lib/ranges'
 
 /** Cost data is never baked into the build. See app/anomalies/page.tsx. */
 export const dynamic = 'force-dynamic'
@@ -26,7 +29,7 @@ export default async function ChangesPage({
 }) {
   const params = await searchParams
   const context = await getPageContext(params)
-  const { range, grain, metric, currency, t, fmt, topN } = context
+  const { range, grain, metric, currency, meta, rangeId, t, fmt, topN } = context
 
   const store = getSource()
   const [totals, byService] = await Promise.all([
@@ -51,6 +54,11 @@ export default async function ChangesPage({
   const requested = typeof params['period'] === 'string' ? params['period'] : undefined
   const focus = comparable.find((c) => c.period === requested) ?? complete[complete.length - 1]
 
+  // Every period that has a predecessor, as the pair it actually compares.
+  const comparablePairs = comparable
+    .map((c, i) => [comparable[i - 1]?.period ?? c.period, c.period] as const)
+    .filter(([previous, current]) => previous !== current)
+
   const periods = pivot(byService.rows, 'ServiceName')
   const focusIndex = periods.findIndex((p) => p.period === focus?.period)
   const previousPeriod = focusIndex > 0 ? periods[focusIndex - 1] : undefined
@@ -72,7 +80,20 @@ export default async function ChangesPage({
     <>
       <PageHead title={t.changes.title} description={t.changes.description} />
 
-      <FilterBar showTopN />
+      <QuickPicks options={quickPicks(meta)} active={rangeId} />
+
+      <FilterBar
+        showTopN
+        years={quickPicks(meta).filter((id) => id.startsWith('y'))}
+        extra={[]}
+        trailing={
+          <PeriodSelect
+            options={comparablePairs}
+            {...(focus ? { active: focus.period } : {})}
+            grain={grain}
+          />
+        }
+      />
 
       {breakdown ? (
         <div className="grid grid-4" style={{ marginBottom: 16 }}>

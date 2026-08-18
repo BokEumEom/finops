@@ -6,6 +6,7 @@ import { TableView } from '@/components/chart/TableView'
 import { TrendChart } from '@/components/chart/TrendChart'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
+import { QuickPicks } from '@/components/ui/QuickPicks'
 import { StatTile } from '@/components/ui/StatTile'
 import Link from 'next/link'
 import { groupByExpiry } from '@finops/core'
@@ -13,6 +14,7 @@ import { OTHER_LABEL, buildColorScale, orderSeries } from '@/lib/colors'
 import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
 import { previousRange } from '@/lib/ranges'
 import { getSource } from '@/lib/source'
+import { quickPicks } from '@/lib/ranges'
 import { ExposureNotice, SeedNotice } from './seed-notice'
 
 /** Cost data is never baked into the build. See app/anomalies/page.tsx. */
@@ -24,7 +26,7 @@ export default async function OverviewPage({
   searchParams: Promise<SearchParams>
 }) {
   const context = await getPageContext(await searchParams)
-  const { range, grain, metric, currency, meta, t, fmt, topN } = context
+  const { range, grain, metric, currency, meta, rangeId, t, fmt, topN } = context
   const metricLabel = t.metrics[metric]
   const store = getSource()
   const prior = previousRange(range)
@@ -103,7 +105,9 @@ export default async function OverviewPage({
         description={t.overview.description(range.start, range.end, metricLabel)}
       />
 
-      <FilterBar showTopN />
+      <QuickPicks options={quickPicks(meta)} active={rangeId} />
+
+      <FilterBar showTopN years={quickPicks(meta).filter((id) => id.startsWith('y'))} />
 
       <ExposureNotice meta={meta} />
       <SeedNotice meta={meta} />

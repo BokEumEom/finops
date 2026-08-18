@@ -4,9 +4,11 @@ import { StackedColumns } from '@/components/chart/StackedColumns'
 import { TableView } from '@/components/chart/TableView'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
-import { MAX_SERIES, buildColorScale, orderSeries } from '@/lib/colors'
+import { QuickPicks } from '@/components/ui/QuickPicks'
+import { buildColorScale, orderSeries } from '@/lib/colors'
 import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
 import { getSource } from '@/lib/source'
+import { quickPicks } from '@/lib/ranges'
 
 /** The dimensions worth pivoting on. A full FOCUS column list would be noise. */
 const GROUP_OPTIONS: readonly DimensionColumn[] = [
@@ -30,7 +32,7 @@ export default async function ExplorerPage({
 }) {
   const params = await searchParams
   const context = await getPageContext(params)
-  const { range, grain, metric, currency, t, fmt } = context
+  const { range, grain, metric, currency, meta, rangeId, t, fmt, topN } = context
   const metricLabel = t.metrics[metric]
   const groupLabel = (column: DimensionColumn) => t.columns[column]
 
@@ -40,7 +42,7 @@ export default async function ExplorerPage({
 
   const store = getSource()
   const [result, total] = await Promise.all([
-    store.queryCosts({ range, metric, grain, groupBy: [groupBy], filters: [], limit: MAX_SERIES }),
+    store.queryCosts({ range, metric, grain, groupBy: [groupBy], filters: [], limit: topN }),
     store.totalCost(range, metric),
   ])
 
@@ -62,7 +64,11 @@ export default async function ExplorerPage({
         description={t.explorer.description}
       />
 
+      <QuickPicks options={quickPicks(meta)} active={rangeId} />
+
       <FilterBar
+        showTopN
+        years={quickPicks(meta).filter((id) => id.startsWith('y'))}
         extra={[
           {
             param: 'groupBy',
@@ -79,7 +85,7 @@ export default async function ExplorerPage({
       <Card
         title={t.explorer.resultsTitle(metricLabel, groupLabel(groupBy))}
         subtitle={
-          t.explorer.resultsSub(range.start, range.end, MAX_SERIES) +
+          t.explorer.resultsSub(range.start, range.end, topN) +
           (hasPartialBuckets ? t.explorer.partialBuckets : '')
         }
       >

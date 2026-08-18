@@ -7,7 +7,7 @@ import type { DateRange, Grain } from '@finops/focus'
  * adding a language cannot leave one dropdown in the wrong one — and so this
  * module, which does date arithmetic, stops owning presentation.
  */
-export type RangePresetId = '7d' | '30d' | '90d' | '6m' | '12m' | '13m'
+export type RangePresetId = '7d' | '30d' | '90d' | '6m' | '12m' | 'all'
 
 export interface RangePreset {
   readonly id: RangePresetId
@@ -26,9 +26,9 @@ export const RANGE_PRESETS: readonly RangePreset[] = [
   { id: '90d', days: 90, grain: 'daily' },
   { id: '6m', days: 183, grain: 'monthly' },
   { id: '12m', days: 365, grain: 'monthly' },
-  // The dataset's full history. The reference report calls this "전체 19개월";
-  // here the span is whatever the source holds, so the label says "all".
-  { id: '13m', days: 400, grain: 'monthly' },
+  // Everything the source holds. The reference report calls this "전체 19개월";
+  // here the span is discovered rather than hard-coded, so the label says "all".
+  { id: 'all', days: Number.POSITIVE_INFINITY, grain: 'monthly' },
 ]
 
 export const DEFAULT_RANGE_ID: RangePresetId = '30d'
@@ -66,6 +66,79 @@ export function resolveRange(preset: RangePreset, datasetEnd: string): DateRange
     start: preset.grain === 'monthly' ? `${start.slice(0, 7)}-01` : start,
     end: datasetEnd,
   }
+}
+
+const YEAR_PATTERN = /^y(\d{4})$/
+
+export interface Dataset {
+  readonly startDate: string
+  readonly endDate: string
+}
+
+export interface ResolvedRange {
+  readonly range: DateRange
+  readonly grain: Grain
+  /** Echoed back so a control can show which pick is active. */
+  readonly id: string
+}
+
+/**
+ * Turn any range id into dates — a rolling window, a calendar year, or `all`.
+ *
+ * Calendar years are clamped to what the dataset holds. Asking a provider for a
+ * year it has no data for returns an empty chart, which reads as "you spent
+ * nothing" rather than "that is outside the window".
+ */
+export function resolveRangeId(id: string | undefined, dataset: Dataset): ResolvedRange {
+  const year = id?.match(YEAR_PATTERN)?.[1]
+  if (year) {
+    const start = `${year}-01-01`
+    const end = `${Number(year) + 1}-01-01`
+    return {
+      id,
+      grain: 'monthly',
+      range: {
+        start: start < dataset.startDate ? `${dataset.startDate.slice(0, 7)}-01` : start,
+        end: end > dataset.endDate ? dataset.endDate : end,
+      },
+    }
+  }
+
+  const preset = findPreset(id)
+
+  if (preset.id === 'all') {
+    return {
+      id: preset.id,
+      grain: preset.grain,
+      range: { start: `${dataset.startDate.slice(0, 7)}-01`, end: dataset.endDate },
+    }
+  }
+
+  return { id: preset.id, grain: preset.grain, range: resolveRange(preset, dataset.endDate) }
+}
+
+/**
+ * The quick picks to offer, given what the dataset actually covers.
+ *
+ * Calendar years are derived rather than listed: a dataset spanning 2025–26
+ * offers both, one spanning only 2026 offers one, and neither case needs a
+ * release to stay correct. The reference report hard-codes "2025년 / 2026년",
+ * which is right for a report generated once and wrong for a live dashboard.
+ */
+export function quickPicks(dataset: Dataset): readonly string[] {
+  const firstYear = Number(dataset.startDate.slice(0, 4))
+  const lastYear = Number(dataset.endDate.slice(0, 4))
+
+  const years = Number.isFinite(firstYear)
+    ? Array.from({ length: Math.max(0, lastYear - firstYear + 1) }, (_, i) => `y${firstYear + i}`)
+    : []
+
+  return ['all', '6m', '12m', ...years]
+}
+
+/** `y2026` → `2026`. Returns undefined for a rolling preset. */
+export function yearOf(id: string): string | undefined {
+  return id.match(YEAR_PATTERN)?.[1]
 }
 
 /**

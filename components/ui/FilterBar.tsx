@@ -1,10 +1,10 @@
 'use client'
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useCallback, useTransition } from 'react'
+import { useCallback, useTransition, type ReactNode } from 'react'
 import { SELECTABLE_COST_METRICS, type CostColumn } from '@finops/focus'
 import { useLocale } from '@/lib/i18n/client'
-import { RANGE_PRESETS } from '@/lib/ranges'
+import { RANGE_PRESETS, yearOf } from '@/lib/ranges'
 
 export interface FilterOption {
   readonly value: string
@@ -24,17 +24,23 @@ export interface FilterOption {
 export function FilterBar({
   showMetric = true,
   showTopN = false,
+  /** Calendar years present in the data, so the two period controls agree. */
+  years = [],
   extra,
+  trailing,
 }: {
   showMetric?: boolean
   /** Top-N selector, for screens that rank or stack by service. */
   showTopN?: boolean
+  years?: readonly string[]
   extra?: readonly {
     param: string
     label: string
     options: readonly FilterOption[]
     value: string
   }[]
+  /** A page-specific control, rendered in the same row. */
+  trailing?: ReactNode
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -52,6 +58,9 @@ export function FilterBar({
     [params, pathname, router],
   )
 
+  // Every id the chips can produce has to be an option here too. It was not, so
+  // picking "2026년" left this select showing "Last 7 days" — two controls
+  // describing the same state differently, which is worse than one control.
   const range = params.get('range') ?? '30d'
   const metric = (params.get('metric') ?? 'EffectiveCost') as CostColumn
   const activeMetric = SELECTABLE_COST_METRICS.includes(metric) ? metric : 'EffectiveCost'
@@ -71,6 +80,11 @@ export function FilterBar({
           {RANGE_PRESETS.map((preset) => (
             <option key={preset.id} value={preset.id}>
               {t.ranges[preset.id]}
+            </option>
+          ))}
+          {years.map((id) => (
+            <option key={id} value={id}>
+              {t.filtersExtra.year(yearOf(id) ?? id)}
             </option>
           ))}
         </select>
@@ -121,6 +135,8 @@ export function FilterBar({
           </select>
         </label>
       ))}
+
+      {trailing}
 
       {showMetric ? (
         <p

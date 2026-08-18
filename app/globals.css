@@ -789,3 +789,41 @@ table.data .name {
   word-break: normal;
   overflow-wrap: normal;
 }
+
+/* Quick-pick chips: the reference report's 빠른 선택 row. */
+.fgroup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.chips {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink-2);
+  cursor: pointer;
+  /* A chip is a label. Never break one mid-word. */
+  white-space: nowrap;
+}
+
+.chip:hover {
+  background: var(--plane);
+  color: var(--ink);
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}

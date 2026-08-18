@@ -58,7 +58,7 @@ export const ko: Dictionary = {
     '90d': '최근 90일',
     '6m': '최근 6개월',
     '12m': '최근 12개월',
-    '13m': '전체 기간',
+    all: '전체 기간',
   },
 
   metrics: {
@@ -297,6 +297,7 @@ export const ko: Dictionary = {
 
   filtersExtra: {
     quickPick: '빠른 선택',
+    year: (y: string) => `${y}년`,
     topN: 'Top N',
     all: '전체',
     compareBasis: '비교 기준',

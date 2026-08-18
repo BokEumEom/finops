@@ -53,7 +53,7 @@ export const en = {
     '90d': 'Last 90 days',
     '6m': 'Last 6 months',
     '12m': 'Last 12 months',
-    '13m': 'All history',
+    all: 'All history',
   },
 
   metrics: {
@@ -296,6 +296,7 @@ export const en = {
 
   filtersExtra: {
     quickPick: 'Quick pick',
+    year: (y: string) => `${y}`,
     topN: 'Top N',
     all: 'All',
     compareBasis: 'Compare against',

@@ -6,7 +6,7 @@ import type { Dictionary } from './i18n/dictionaries/en'
 import { getTranslation } from './i18n/server'
 import type { Locale } from './i18n/locales'
 import { getSource } from './source'
-import { findPreset, resolveRange } from './ranges'
+import { resolveRangeId } from './ranges'
 
 export interface PageContext {
   readonly meta: SourceMeta
@@ -56,7 +56,7 @@ function first(params: SearchParams, key: string): string | undefined {
  */
 export async function getPageContext(searchParams: SearchParams): Promise<PageContext> {
   const [meta, translation] = await Promise.all([getSource().getMeta(), getTranslation()])
-  const preset = findPreset(first(searchParams, 'range'))
+  const resolved = resolveRangeId(first(searchParams, 'range'), meta)
 
   const requested = first(searchParams, 'metric')
   const metric: CostColumn =
@@ -64,10 +64,10 @@ export async function getPageContext(searchParams: SearchParams): Promise<PageCo
 
   return {
     meta,
-    range: resolveRange(preset, meta.endDate),
-    grain: preset.grain,
+    range: resolved.range,
+    grain: resolved.grain,
     metric,
-    rangeId: preset.id,
+    rangeId: resolved.id,
     currency: meta.currency,
     locale: translation.locale,
     t: translation.t,
