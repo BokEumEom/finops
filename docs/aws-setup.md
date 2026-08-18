@@ -1,5 +1,11 @@
 # Connecting AWS
 
+> **Gate the deployment first.** This dashboard renders an entire cloud bill, and
+> Vercel leaves the production domain publicly reachable below the Pro plan.
+> Either enable Deployment Protection for all deployments, or set
+> `FINOPS_BASIC_AUTH_USER` and `FINOPS_BASIC_AUTH_PASSWORD` to turn on the
+> built-in gate, which works on any plan and also covers `/api/mcp`.
+
 Two paths. Local development needs nothing but the credentials you already have;
 a Vercel deployment stores no credential at all.
 

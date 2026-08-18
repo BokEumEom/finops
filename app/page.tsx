@@ -12,7 +12,7 @@ import { formatCurrency, formatCurrencyCompact, formatPercent } from '@/lib/form
 import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
 import { previousRange } from '@/lib/ranges'
 import { getSource } from '@/lib/source'
-import { SeedNotice } from './seed-notice'
+import { ExposureNotice, SeedNotice } from './seed-notice'
 
 export default async function OverviewPage({
   searchParams,
@@ -87,6 +87,7 @@ export default async function OverviewPage({
 
       <FilterBar />
 
+      <ExposureNotice />
       <SeedNotice meta={meta} />
 
       <section

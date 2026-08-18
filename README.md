@@ -78,6 +78,11 @@ aws cloudformation deploy \
 
 then set `FINOPS_AWS_HUB_ROLE_ARN` to the ARN it outputs.
 
+Connections are configured through environment variables and there is no settings
+UI. That follows from having no database, and from having no authentication to
+protect such a screen — the reasoning and the path out are in
+[ADR-0006](docs/adr/0006-connection-configuration.md).
+
 Full walkthrough, multi-account setup, cost expectations, and troubleshooting:
 **[docs/aws-setup.md](docs/aws-setup.md)**.
 
@@ -165,6 +170,26 @@ the server instructions tell agents to check it before presenting figures as
 authoritative.
 
 ## Security posture
+
+### Protect the deployment before pointing it at a live account
+
+There is no built-in identity system yet. Vercel Authentication covers preview
+deployments on every plan but leaves the **production domain public below Pro**,
+so a default deployment serves your cloud bill to anyone with the URL.
+
+Either enable Deployment Protection for *all* deployments, or set the built-in
+gate, which works on any plan and also covers `/api/mcp`:
+
+```
+FINOPS_BASIC_AUTH_USER=finops
+FINOPS_BASIC_AUTH_PASSWORD=<something long>
+```
+
+An ungated production deployment shows a warning on the Overview. Basic auth is a
+stopgap; SSO with viewer/admin roles is the real answer and is a prerequisite for
+any settings UI — see [ADR-0006](docs/adr/0006-connection-configuration.md).
+
+### Credentials
 
 No cloud credential is ever stored. This deployment's Vercel OIDC token is
 exchanged for short-lived STS credentials via `sts:AssumeRoleWithWebIdentity`,

@@ -11,6 +11,8 @@ export default defineConfig({
       '@finops/registry': resolve(import.meta.dirname, 'packages/registry/src/index.ts'),
       '@finops/seed': resolve(import.meta.dirname, 'packages/seed/src/index.ts'),
       '@': import.meta.dirname,
+      // See test/server-only-stub.ts — keeps the real guard in app code.
+      'server-only': resolve(import.meta.dirname, 'test/server-only-stub.ts'),
     },
   },
   test: {
