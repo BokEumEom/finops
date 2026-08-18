@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@finops/focus": "workspace:*",
-    "@libsql/client": "^0.17.4"
+    "@libsql/client": "^0.17.4",
+    "@finops/core": "workspace:*"
   }
 }

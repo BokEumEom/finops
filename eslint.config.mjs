@@ -38,6 +38,7 @@ export default tseslint.config(
         { type: 'core', pattern: 'packages/core/**' },
         { type: 'store', pattern: 'packages/store/**' },
         { type: 'seed', pattern: 'packages/seed/**' },
+        { type: 'registry', pattern: 'packages/registry/**' },
         { type: 'provider', pattern: 'packages/provider-*/**' },
       ],
     },
@@ -52,12 +53,23 @@ export default tseslint.config(
             {
               from: [{ element: { type: ['app', 'components'] } }],
               allow: [
-                { to: { element: { type: ['components', 'lib', 'focus', 'core', 'store'] } } },
+                { to: { element: { type: ['components', 'lib', 'focus', 'core'] } } },
               ],
             },
+            // lib composes; it may reach the registry but still not a provider.
             {
               from: [{ element: { type: 'lib' } }],
-              allow: [{ to: { element: { type: ['lib', 'focus', 'core', 'store'] } } }],
+              allow: [{ to: { element: { type: ['lib', 'focus', 'core', 'registry'] } } }],
+            },
+
+            // The registry is the composition root — the single element permitted
+            // to know which providers exist. Concentrating that knowledge is what
+            // keeps "adding Azure touches no screen" true.
+            {
+              from: [{ element: { type: 'registry' } }],
+              allow: [
+                { to: { element: { type: ['focus', 'core', 'store', 'provider', 'registry'] } } },
+              ],
             },
 
             // The core is provider-blind by construction.
@@ -65,9 +77,11 @@ export default tseslint.config(
               from: [{ element: { type: 'core' } }],
               allow: [{ to: { element: { type: ['focus', 'core'] } } }],
             },
+            // The store implements the shared CostSource contract, which lives in
+            // core. No cycle: core never imports the store.
             {
               from: [{ element: { type: 'store' } }],
-              allow: [{ to: { element: { type: ['focus', 'store'] } } }],
+              allow: [{ to: { element: { type: ['focus', 'core', 'store'] } } }],
             },
             {
               from: [{ element: { type: 'focus' } }],
@@ -77,7 +91,7 @@ export default tseslint.config(
             // Providers produce FOCUS rows and know nothing else.
             {
               from: [{ element: { type: 'provider' } }],
-              allow: [{ to: { element: { type: ['focus', 'provider'] } } }],
+              allow: [{ to: { element: { type: ['focus', 'core', 'provider'] } } }],
             },
 
             // The seed generator writes through the same store contract adapters use.

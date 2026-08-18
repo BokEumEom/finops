@@ -1,11 +1,11 @@
 import 'server-only'
 import { DEFAULT_COST_METRIC, isCostColumn, type CostColumn, type DateRange, type Grain } from '@finops/focus'
-import type { DatasetMeta } from '@finops/store'
-import { getStore } from './store'
+import type { SourceMeta } from '@finops/core'
+import { getSource } from './source'
 import { findPreset, resolveRange } from './ranges'
 
 export interface PageContext {
-  readonly meta: DatasetMeta
+  readonly meta: SourceMeta
   readonly range: DateRange
   readonly grain: Grain
   readonly metric: CostColumn
@@ -28,7 +28,7 @@ function first(params: SearchParams, key: string): string | undefined {
  * days that have no charges yet and understate every total.
  */
 export async function getPageContext(searchParams: SearchParams): Promise<PageContext> {
-  const meta = await getStore().getMeta()
+  const meta = await getSource().getMeta()
   const preset = findPreset(first(searchParams, 'range'))
 
   const requested = first(searchParams, 'metric')

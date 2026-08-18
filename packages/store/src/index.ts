@@ -1,10 +1,12 @@
 export type {
   Anomaly,
   Budget,
+  CostSource,
   CostStore,
   CoverageReport,
   DatasetMeta,
   DimensionValue,
+  SourceMeta,
   TagCoverage,
   TagGroupRow,
   UncoveredResource,

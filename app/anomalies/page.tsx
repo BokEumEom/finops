@@ -3,7 +3,7 @@ import { Card, PageHead } from '@/components/ui/Card'
 import { StatTile } from '@/components/ui/StatTile'
 import { STATUS_COLORS } from '@/lib/colors'
 import { formatCurrency, formatDayLong } from '@/lib/format'
-import { getStore } from '@/lib/store'
+import { getSource } from '@/lib/source'
 
 function severityOf(impact: number): keyof typeof STATUS_COLORS {
   if (impact >= 5000) return 'critical'
@@ -12,7 +12,7 @@ function severityOf(impact: number): keyof typeof STATUS_COLORS {
 }
 
 export default async function AnomaliesPage() {
-  const store = getStore()
+  const store = getSource()
   const [anomalies, meta] = await Promise.all([store.listAnomalies(), store.getMeta()])
   const currency = meta.currency
   const totalImpact = anomalies.reduce((sum, a) => sum + a.impact, 0)

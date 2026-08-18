@@ -1,9 +1,25 @@
-/**
- * AWS provider adapter — placeholder for milestone 2.
- *
- * It exists now so the architectural boundary is testable before there is
- * anything to protect: `lib/boundaries.test.ts` imports this package from the app
- * layer and asserts the lint rule rejects it. A rule that has never been observed
- * to fire is not enforcement.
- */
+export { AwsCostProvider } from './adapter'
+export type { AwsProviderOptions } from './adapter'
+export { AwsCostSource } from './source'
+export type { AwsSourceOptions } from './source'
+export { listAwsBudgets } from './budgets'
+export {
+  assumeMemberRole,
+  resolveHostCredentials,
+  toProviderError,
+  __resetCredentialCache,
+} from './credentials'
+export type { CredentialContext } from './credentials'
+export {
+  DIMENSION_BY_COLUMN,
+  METRIC_BY_COLUMN,
+  parseAmount,
+  stripTagPrefix,
+  toChargeCategory,
+  toCostExplorerDimension,
+  toCostExplorerGranularity,
+  toPeriod,
+  toServiceCategory,
+} from './mapping'
+
 export const PROVIDER_ID = 'aws' as const

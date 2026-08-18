@@ -10,7 +10,7 @@ import {
 import type { CostColumn, DateRange, DimensionColumn, Grain } from '@finops/focus'
 import { SHARED_COST_STRATEGIES, allocate } from '@finops/core'
 import type { SharedCostStrategy } from '@finops/core'
-import { getStore } from '@/lib/store'
+import { getSource } from '@/lib/source'
 
 /**
  * MCP tool definitions, sharing the exact query path the UI uses.
@@ -40,7 +40,7 @@ export const rangeSchema = z
 /** Fall back to the dataset's own last 30 days rather than wall-clock today. */
 async function resolveRange(input?: DateRange): Promise<DateRange> {
   if (input) return input
-  const meta = await getStore().getMeta()
+  const meta = await getSource().getMeta()
   const end = new Date(`${meta.endDate}T00:00:00Z`)
   const start = new Date(end.getTime() - 30 * 86_400_000)
   return { start: start.toISOString().slice(0, 10), end: meta.endDate }
@@ -84,7 +84,7 @@ export const TOOLS = [
     }) => {
       const range = await resolveRange(args.range)
       const metric = args.metric ?? DEFAULT_COST_METRIC
-      const result = await getStore().queryCosts({
+      const result = await getSource().queryCosts({
         range,
         metric,
         grain: args.grain ?? 'daily',
@@ -119,7 +119,7 @@ export const TOOLS = [
     },
     handler: async (args: { column: DimensionColumn; range?: DateRange; limit?: number }) => {
       const range = await resolveRange(args.range)
-      const values = await getStore().listDimensionValues(args.column, range, args.limit ?? 25)
+      const values = await getSource().listDimensionValues(args.column, range, args.limit ?? 25)
       return text({ column: args.column, range, values })
     },
   },
@@ -148,7 +148,7 @@ export const TOOLS = [
     }) => {
       const range = await resolveRange(args.range)
       const metric = args.metric ?? DEFAULT_COST_METRIC
-      const rows = await getStore().queryCostsByTag(
+      const rows = await getSource().queryCostsByTag(
         range,
         metric,
         args.tagKey ?? 'team',
@@ -188,7 +188,7 @@ export const TOOLS = [
     }) => {
       const range = await resolveRange(args.range)
       const metric = args.metric ?? DEFAULT_COST_METRIC
-      const report = await getStore().tagCoverage(
+      const report = await getSource().tagCoverage(
         range,
         metric,
         args.requiredTags ?? REQUIRED_TAGS,
@@ -225,7 +225,7 @@ export const TOOLS = [
     }) => {
       const metric = args.metric ?? DEFAULT_COST_METRIC
       const dimension = args.dimension ?? 'ServiceName'
-      const store = getStore()
+      const store = getSource()
 
       const [current, previous] = await Promise.all([
         store.queryCosts({
@@ -281,7 +281,7 @@ export const TOOLS = [
         'Detected cost anomalies with their estimated spend above baseline and a probable cause.',
       inputSchema: z.object({}),
     },
-    handler: async () => text({ anomalies: await getStore().listAnomalies() }),
+    handler: async () => text({ anomalies: await getSource().listAnomalies() }),
   },
 
   {
@@ -293,7 +293,7 @@ export const TOOLS = [
       inputSchema: z.object({}),
     },
     handler: async () => {
-      const budgets = await getStore().listBudgets()
+      const budgets = await getSource().listBudgets()
       return text({
         budgets: budgets.map((b) => ({
           ...b,
@@ -313,7 +313,7 @@ export const TOOLS = [
       inputSchema: z.object({}),
     },
     handler: async () => {
-      const meta = await getStore().getMeta()
+      const meta = await getSource().getMeta()
       return text({
         connections: meta.isSeed
           ? []

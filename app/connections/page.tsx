@@ -1,41 +1,158 @@
 import { Card, PageHead } from '@/components/ui/Card'
-import { getStore } from '@/lib/store'
+import { StatTile } from '@/components/ui/StatTile'
+import { STATUS_COLORS } from '@/lib/colors'
+import { formatCurrency } from '@/lib/format'
+import { resolveSource } from '@/lib/source'
+
+export const dynamic = 'force-dynamic'
 
 /**
- * An honest empty state.
+ * Connection status, checked live.
  *
- * No disabled "Connect AWS" button that does nothing when clicked — a control
- * that lies about what the software can do costs more trust than an empty page
- * costs patience.
+ * The health probe is the cheapest Cost Explorer call there is (one billable
+ * request) and it is worth the cent: a permission problem that only shows up as
+ * an empty chart on the Overview costs far more to diagnose.
  */
 export default async function ConnectionsPage() {
-  const meta = await getStore().getMeta()
+  const resolved = resolveSource()
+
+  if (resolved.isSeed) {
+    return <SeedState reason={resolved.fallbackReason} />
+  }
+
+  const health = (await resolved.checkAll?.()) ?? []
+  const healthy = health.filter((h) => h.health.ok).length
+  const usesFederation = resolved.connections.some((c) => c.roleArn)
 
   return (
     <>
       <PageHead
         title="Connections"
-        description="Cloud accounts this dashboard reads from."
+        description="Cloud accounts this dashboard reads from, and what each one is permitted to do."
       />
+
+      <div className="grid grid-4" style={{ margin: '20px 0 16px' }}>
+        <StatTile label="Accounts connected" value={`${healthy} / ${health.length}`} />
+        <StatTile
+          label="Credential model"
+          value={usesFederation ? 'OIDC federation' : 'Host identity'}
+          foot={<span>no stored keys</span>}
+        />
+        <StatTile
+          label="API spend this instance"
+          value={formatCurrency(resolved.budget?.spentUsd ?? 0, 'USD')}
+          foot={
+            <span>
+              {resolved.budget?.requestCount ?? 0} billable requests · ceiling{' '}
+              {formatCurrency(resolved.budget?.ceilingUsd ?? 0, 'USD')}
+            </span>
+          }
+        />
+        <StatTile
+          label="Resource-level history"
+          value="14 days"
+          foot={<span>Cost Explorer limit</span>}
+        />
+      </div>
+
+      <div className="grid" style={{ gap: 12, marginBottom: 16 }}>
+        {health.map(({ connection, health: result }) => (
+          <Card key={connection.id}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: 20,
+                alignItems: 'flex-start',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ minWidth: 0, flex: '1 1 420px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 5 }}>
+                  <span className="badge">
+                    <span
+                      className="badge-dot"
+                      style={{ background: result.ok ? STATUS_COLORS.good : STATUS_COLORS.critical }}
+                      aria-hidden
+                    />
+                    {result.ok ? 'Connected' : 'Unavailable'}
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                    {connection.roleArn ? 'cross-account role' : 'host identity'}
+                  </span>
+                </div>
+                <h2 className="card-title" style={{ fontSize: 14.5 }}>
+                  {connection.displayName}
+                </h2>
+                <p style={{ margin: '5px 0 0', color: 'var(--ink-2)', fontSize: 13.5 }}>
+                  {result.message}
+                </p>
+                {result.missingPermissions?.length ? (
+                  <p style={{ margin: '9px 0 0', fontSize: 12, color: 'var(--ink-muted)' }}>
+                    Check these actions:{' '}
+                    {result.missingPermissions.map((permission) => (
+                      <code key={permission} style={{ marginRight: 8 }}>
+                        {permission}
+                      </code>
+                    ))}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      <Card title="What this deployment can do" subtitle="Bounded by design, not by backlog.">
+        <ul
+          style={{
+            margin: 0,
+            paddingLeft: 18,
+            display: 'grid',
+            gap: 9,
+            fontSize: 13.5,
+            color: 'var(--ink-2)',
+          }}
+        >
+          <li>
+            Read Cost Explorer, Budgets, and Cost Anomaly Detection. Nothing else, and nothing
+            writable — the published IAM policy contains only <code>Get*</code>,{' '}
+            <code>List*</code>, <code>Describe*</code> and <code>View*</code> actions, and CI
+            fails the build if that stops being true.
+          </li>
+          <li>
+            Hold no credential. Each request exchanges this deployment&rsquo;s Vercel OIDC token
+            for a short-lived STS session, then chains into the member account role with an{' '}
+            <code>ExternalId</code>.
+          </li>
+          <li>
+            Refuse to overspend. Cost Explorer bills per paginated request, so results are cached
+            and a per-instance ceiling stops a wide query from paging indefinitely.
+          </li>
+        </ul>
+      </Card>
+    </>
+  )
+}
+
+function SeedState({ reason }: { reason?: string }) {
+  return (
+    <>
+      <PageHead title="Connections" description="Cloud accounts this dashboard reads from." />
 
       <div style={{ marginTop: 22 }}>
         <div className="empty">
           <h3>No cloud account is connected</h3>
           <p>
-            Everything you are looking at comes from a generated FOCUS 1.2 dataset —{' '}
-            {meta.rowCount.toLocaleString()} charge records spanning {meta.startDate} to{' '}
-            {meta.endDate}. Seed mode is not a placeholder that goes away: it stays the
-            contributor and demo path, so the project can be developed and reviewed without
-            anyone needing an AWS account.
+            Running on the generated FOCUS 1.2 dataset. {reason} Seed mode is not a placeholder
+            that goes away — it stays the contributor and demo path, so the project can be
+            developed and reviewed without anyone needing an AWS account.
           </p>
         </div>
       </div>
 
       <div className="grid grid-2" style={{ marginTop: 16 }}>
-        <Card
-          title="What connecting AWS will do"
-          subtitle="Milestone 2 — the live plane."
-        >
+        <Card title="Connecting AWS" subtitle="Two environment variables and a role.">
           <ol
             style={{
               margin: 0,
@@ -47,22 +164,23 @@ export default async function ConnectionsPage() {
             }}
           >
             <li>
-              Exchange this deployment's Vercel OIDC token for short-lived AWS credentials via{' '}
-              <code>sts:AssumeRoleWithWebIdentity</code>. No access key is ever stored.
+              Deploy <code>deploy/cloudformation/finops-readonly-role.yaml</code> (or the
+              Terraform module) into each account you want to read.
             </li>
             <li>
-              Assume a read-only role in each member account, guarded by a per-installation{' '}
-              <code>ExternalId</code>.
+              Set <code>FINOPS_AWS_HUB_ROLE_ARN</code> to the role your Vercel OIDC token is
+              trusted to assume.
             </li>
             <li>
-              Read Cost Explorer with <code>NetAmortizedCost</code>, which maps to FOCUS{' '}
-              <code>EffectiveCost</code> — the metric every screen here already defaults to.
+              Set <code>FINOPS_AWS_ACCOUNTS</code> to a JSON array of{' '}
+              <code>{'{ id, name, roleArn, externalId }'}</code>. An entry with a{' '}
+              <code>roleArn</code> and no <code>externalId</code> is rejected at startup rather
+              than silently accepted.
             </li>
-            <li>Fall back to seed mode automatically if no connection is configured.</li>
           </ol>
         </Card>
 
-        <Card title="What it will never do" subtitle="Bounded by design, not by backlog.">
+        <Card title="What it will never do" subtitle="Permanent non-goals.">
           <ul
             style={{
               margin: 0,
@@ -73,37 +191,10 @@ export default async function ConnectionsPage() {
               color: 'var(--ink-2)',
             }}
           >
-            <li>
-              Request a single write permission. The published IAM policy contains only{' '}
-              <code>Get*</code>, <code>List*</code>, <code>Describe*</code> and{' '}
-              <code>View*</code> actions, and CI fails the build if that stops being true.
-            </li>
-            <li>
-              Modify a cloud resource. Recommendations are surfaced; acting on them stays with
-              you.
-            </li>
-            <li>
-              Purchase or modify a commitment. Rate optimization is analysed here, never
-              executed.
-            </li>
+            <li>Request a write permission of any kind.</li>
+            <li>Modify a cloud resource. Recommendations are surfaced; acting stays with you.</li>
+            <li>Purchase or modify a commitment.</li>
           </ul>
-        </Card>
-      </div>
-
-      <div style={{ marginTop: 16 }}>
-        <Card
-          title="Adding a second provider"
-          subtitle="Why Azure is an adapter rather than a rewrite."
-        >
-          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--ink-2)', maxWidth: '78ch' }}>
-            Every screen in this dashboard reads FOCUS rows and nothing else — it has no idea
-            whether a row came from an AWS linked account or an Azure subscription, because both
-            arrive as <code>SubAccountId</code>. A provider is one package implementing one
-            interface, and it is finished when it passes the shared conformance suite. The gate on
-            that claim is deliberate: the Azure adapter must merge with zero changes to this UI. If
-            the UI needs editing, the abstraction is wrong and the fix belongs in the core, not in a
-            special case.
-          </p>
         </Card>
       </div>
     </>

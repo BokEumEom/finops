@@ -4,6 +4,15 @@
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
-  "exports": { ".": "./src/index.ts" },
-  "dependencies": { "@finops/focus": "workspace:*" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@finops/focus": "workspace:*",
+    "@finops/core": "workspace:*",
+    "@aws-sdk/client-cost-explorer": "^3.1112.0",
+    "@aws-sdk/client-budgets": "^3.1112.0",
+    "@aws-sdk/client-sts": "^3.1112.0",
+    "@vercel/oidc-aws-credentials-provider": "^3.3.4"
+  }
 }

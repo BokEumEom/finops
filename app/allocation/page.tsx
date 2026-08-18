@@ -7,7 +7,7 @@ import { StatTile } from '@/components/ui/StatTile'
 import { buildColorScale } from '@/lib/colors'
 import { formatCurrency, formatPercent } from '@/lib/format'
 import { getPageContext, type SearchParams } from '@/lib/page-data'
-import { getStore } from '@/lib/store'
+import { getSource } from '@/lib/source'
 
 const TAG_OPTIONS = [
   { value: 'team', label: 'Team' },
@@ -34,7 +34,7 @@ export default async function AllocationPage({
   const strategyParam = typeof params['split'] === 'string' ? params['split'] : undefined
   const strategy: SharedCostStrategy = isStrategy(strategyParam) ? strategyParam : 'unallocated'
 
-  const rows = await getStore().queryCostsByTag(range, metric, tagKey, 'monthly')
+  const rows = await getSource().queryCostsByTag(range, metric, tagKey, 'monthly')
   const result = allocate(
     rows.map((r) => ({ key: r.groupValue, cost: r.cost })),
     strategy,

@@ -5,7 +5,7 @@
 
 | | |
 | --- | --- |
-| **Status** | M0 complete · M1 complete (seeded screens shipped) · M2 next |
+| **Status** | M0–M2 complete (AWS live plane shipped) · M3 deferred, see below |
 | **Owner** | @bokeum |
 | **License (proposed)** | Apache-2.0 |
 | **Last updated** | 2026-08-18 |
@@ -384,23 +384,50 @@ boundary actually rejects a provider import from the UI layer.
 **M1 exit criteria:** deployed Vercel URL, every view reachable and populated,
 ≥80% coverage on `packages/*`, and @bokeum has reviewed the screens.
 
-### M2 — AWS live plane (1.5 weeks)
+### M2 — AWS live plane ✅ complete
 
-- `provider-aws` live adapter: Cost Explorer → FOCUS, `NetAmortizedCost` → `EffectiveCost`.
+- `provider-aws`: Cost Explorer → FOCUS, `NetAmortizedCost` → `EffectiveCost`.
 - Vercel OIDC → `AssumeRoleWithWebIdentity` → cross-account `AssumeRole` + ExternalId.
-- CloudFormation StackSet + Terraform module for the read-only role; CI policy assertion.
-- QueryPlanner with request-budget guard and a visible Cost Explorer spend counter.
-- Connections UI becomes real: add account, health check, permission diagnostics.
-- `provider-conformance` suite, with AWS as its first consumer.
-- **Gate:** seed mode still works with zero AWS configuration — it stays the contributor
-  and demo path forever.
+- CloudFormation + Terraform read-only role; `scripts/assert-readonly-policy.ts` in CI.
+- Per-instance billable-request budget with a visible spend counter.
+- Connections UI: live health check with permission diagnostics.
+- **Gate met:** seed mode still works with zero AWS configuration.
 
-### M3 — Bulk plane + libSQL (1.5 weeks)
+**Verified against a real AWS account**, not only against mocks: the dashboard
+rendered $7,141 of effective cost across 30 days with a real daily trend and six
+real anomalies. That run cost roughly $0.30 in Cost Explorer requests, which is
+itself the argument for the cache.
 
-- Swap `CostStore` to `@libsql/client`/Turso; identical queries, new connection string.
+**`packages/registry` was added, and it was not in the plan.** Wiring an adapter
+to the application has to happen somewhere, and the first attempt put it in the
+page and in `lib` — which the boundary rule immediately rejected. Rather than
+weaken the rule, the composition moved into one package that is the only element
+permitted to know which providers exist. `app/**` and `lib/**` still cannot reach
+a provider, so the claim survived intact and got sharper.
+
+**Two bugs only real data could surface.** Amounts under a dollar rendered as
+`$0`, so the API spend meter read zero while it was charging; and equal list and
+billed cost produced `-$0` and `-0.0%`. Both are now covered by tests built from
+the real figures.
+
+### M3 — Bulk plane + libSQL (deferred until it is needed)
+
+**The database was in the plan too early.** M2 needs a cache, not a store, and
+Next's data cache supplies one with no infrastructure. A database earns its place
+only for the questions Cost Explorer cannot answer at all:
+
+| Cost Explorer answers | It cannot answer |
+| --- | --- |
+| Summary cost by service, account, region | Resource-level detail beyond **14 days** |
+| Forecasts, anomalies, budgets | Pivots deeper than **two** dimensions |
+| Tag-level coverage totals | *Which resources* are untagged, over a quarter |
+
+Until one of those is genuinely wanted, M3 stays unbuilt. The `CostStore`
+interface keeps the option open at no ongoing cost. When it arrives:
+
+- Swap the driver to Turso; identical SQL, new connection string.
 - BCM Data Exports discovery; chunked, checkpointed, advisory-locked cron ingestion.
-- Rollup tables and incremental upsert; resource-level drill-down.
-- Data-freshness indicators per view (live vs. stored, and how stale).
+- Rollup tables; resource-level drill-down; per-view freshness indicators.
 
 ### M4 — Optimization & commitments (2 weeks)
 

@@ -205,6 +205,7 @@ export class LibsqlCostStore implements CostStore {
       generatedFor: meta.get('generatedFor') ?? '',
       rowCount: num(stats?.['n']),
       isSeed: meta.get('isSeed') === 'true',
+      providerId: 'seed',
     }
   }
 

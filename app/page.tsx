@@ -11,7 +11,7 @@ import { MAX_SERIES, OTHER_LABEL, buildColorScale, orderSeries } from '@/lib/col
 import { formatCurrency, formatCurrencyCompact, formatPercent } from '@/lib/format'
 import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
 import { previousRange } from '@/lib/ranges'
-import { getStore } from '@/lib/store'
+import { getSource } from '@/lib/source'
 import { SeedNotice } from './seed-notice'
 
 export default async function OverviewPage({
@@ -21,7 +21,7 @@ export default async function OverviewPage({
 }) {
   const context = await getPageContext(await searchParams)
   const { range, grain, metric, currency, meta } = context
-  const store = getStore()
+  const store = getSource()
   const prior = previousRange(range)
 
   const [total, priorTotal, listTotal, billedTotal, trend, byService, priorByService, coverage, anomalies] =

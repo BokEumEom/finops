@@ -7,7 +7,7 @@ import { FilterBar } from '@/components/ui/FilterBar'
 import { MAX_SERIES, buildColorScale, orderSeries } from '@/lib/colors'
 import { formatCurrency, formatPercent } from '@/lib/format'
 import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
-import { getStore } from '@/lib/store'
+import { getSource } from '@/lib/source'
 
 /** The dimensions worth pivoting on. A full FOCUS column list would be noise. */
 const GROUP_OPTIONS: readonly DimensionColumn[] = [
@@ -34,7 +34,7 @@ export default async function ExplorerPage({
   const groupBy: DimensionColumn =
     requested && isDimensionColumn(requested) ? requested : 'ServiceName'
 
-  const store = getStore()
+  const store = getSource()
   const [result, total] = await Promise.all([
     store.queryCosts({ range, metric, grain, groupBy: [groupBy], filters: [], limit: MAX_SERIES }),
     store.totalCost(range, metric),

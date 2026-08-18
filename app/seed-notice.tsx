@@ -1,4 +1,4 @@
-import type { DatasetMeta } from '@finops/store'
+import type { SourceMeta } from '@finops/core'
 
 /**
  * Say plainly that the numbers are invented.
@@ -7,7 +7,7 @@ import type { DatasetMeta } from '@finops/store'
  * liability — somebody will screenshot it into a budget review. The banner stays
  * until a real provider connection replaces the seed.
  */
-export function SeedNotice({ meta }: { meta: DatasetMeta }) {
+export function SeedNotice({ meta }: { meta: SourceMeta }) {
   if (!meta.isSeed) return null
 
   return (

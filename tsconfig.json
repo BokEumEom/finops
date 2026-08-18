@@ -47,7 +47,10 @@
       "@finops/core/*": [
         "./packages/core/src/*"
       ],
+      "@finops/registry": ["./packages/registry/src/index.ts"],
+      "@finops/registry/*": ["./packages/registry/src/*"],
       "@finops/provider-aws": ["./packages/provider-aws/src/index.ts"],
+      "@finops/provider-aws/*": ["./packages/provider-aws/src/*"],
       "@finops/seed": [
         "./packages/seed/src/index.ts"
       ],

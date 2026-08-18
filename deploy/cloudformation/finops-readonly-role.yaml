@@ -1,0 +1,139 @@
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: >-
+  Read-only role for the FinOps Dashboard. Deploy once per member account,
+  or as a StackSet across an organization. Grants no write permission of any
+  kind — see the ReadOnlyByConstruction note below.
+
+Parameters:
+  HubRoleArn:
+    Type: String
+    Description: >-
+      ARN of the hub role the dashboard assumes first (the role its Vercel OIDC
+      token is trusted to assume). This is the only principal permitted to
+      assume the role this template creates.
+    AllowedPattern: '^arn:aws[a-z-]*:iam::\d{12}:role/.+$'
+
+  ExternalId:
+    Type: String
+    Description: >-
+      Shared secret required on assumption. Generate one per installation and
+      set the same value in FINOPS_AWS_ACCOUNTS. Without it, any principal the
+      hub account trusts could assume this role — the confused-deputy problem,
+      which fails open and therefore fails silently.
+    MinLength: 16
+    NoEcho: true
+
+  RoleName:
+    Type: String
+    Default: FinOpsDashboardReadOnly
+
+  IncludeOptimizationApis:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: >-
+      Adds Compute Optimizer and Cost Optimization Hub read actions (milestone 4).
+      Still read-only; separate so the milestone-2 grant stays minimal.
+
+Conditions:
+  WithOptimization: !Equals [!Ref IncludeOptimizationApis, 'true']
+
+Resources:
+  FinOpsReadOnlyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      Description: Read-only cost and usage access for the FinOps Dashboard.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref HubRoleArn
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                # Both conditions matter. Trusting the principal without the
+                # ExternalId leaves the confused-deputy path open.
+                sts:ExternalId: !Ref ExternalId
+      Policies:
+        - PolicyName: FinOpsCostRead
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: CostExplorerRead
+                Effect: Allow
+                Action:
+                  - ce:GetCostAndUsage
+                  - ce:GetCostAndUsageWithResources
+                  - ce:GetCostForecast
+                  - ce:GetDimensionValues
+                  - ce:GetTags
+                  - ce:GetCostCategories
+                  - ce:GetAnomalies
+                  - ce:GetAnomalyMonitors
+                  - ce:GetAnomalySubscriptions
+                  - ce:GetSavingsPlansUtilization
+                  - ce:GetSavingsPlansCoverage
+                  - ce:GetReservationUtilization
+                  - ce:GetReservationCoverage
+                  - ce:ListCostCategoryDefinitions
+                Resource: '*'
+
+              - Sid: BudgetsRead
+                Effect: Allow
+                Action:
+                  - budgets:ViewBudget
+                  - budgets:DescribeBudgets
+                Resource: '*'
+
+              - Sid: OrganizationsRead
+                Effect: Allow
+                Action:
+                  - organizations:ListAccounts
+                  - organizations:DescribeOrganization
+                  - organizations:ListTagsForResource
+                Resource: '*'
+
+              - Sid: DataExportsRead
+                Effect: Allow
+                Action:
+                  - bcm-data-exports:GetExport
+                  - bcm-data-exports:ListExports
+                  - bcm-data-exports:ListExecutions
+                Resource: '*'
+
+        - !If
+          - WithOptimization
+          - PolicyName: FinOpsOptimizationRead
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Sid: OptimizationRead
+                  Effect: Allow
+                  Action:
+                    - cost-optimization-hub:ListRecommendations
+                    - cost-optimization-hub:ListRecommendationSummaries
+                    - cost-optimization-hub:GetRecommendation
+                    - compute-optimizer:GetEC2InstanceRecommendations
+                    - compute-optimizer:GetAutoScalingGroupRecommendations
+                    - compute-optimizer:GetLambdaFunctionRecommendations
+                    - compute-optimizer:GetEBSVolumeRecommendations
+                    - compute-optimizer:GetECSServiceRecommendations
+                    - compute-optimizer:GetEnrollmentStatus
+                  Resource: '*'
+          - !Ref AWS::NoValue
+
+Outputs:
+  RoleArn:
+    Description: Add this to FINOPS_AWS_ACCOUNTS as the account's roleArn.
+    Value: !GetAtt FinOpsReadOnlyRole.Arn
+
+  ReadOnlyByConstruction:
+    Description: >-
+      Every action above is a Get*, List*, Describe* or View*. CI asserts this
+      (scripts/assert-readonly-policy.ts) and fails the build if a write action
+      ever appears, so the guarantee does not depend on review discipline.
+    Value: 'verified-in-ci'

@@ -3,10 +3,10 @@ import { Card, PageHead } from '@/components/ui/Card'
 import { StatTile } from '@/components/ui/StatTile'
 import { STATUS_COLORS, utilizationStatus } from '@/lib/colors'
 import { formatCurrency, formatMonth, formatPercent } from '@/lib/format'
-import { getStore } from '@/lib/store'
+import { getSource } from '@/lib/source'
 
 export default async function BudgetsPage() {
-  const store = getStore()
+  const store = getSource()
   const [budgets, meta] = await Promise.all([store.listBudgets(), store.getMeta()])
 
   const breaching = budgets.filter((b) => b.forecast > b.monthlyLimit)

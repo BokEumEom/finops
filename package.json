@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "workspaces": ["packages/*"],
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "seed": "bun run --cwd packages/seed build",
     "dev": "bun run seed && next dev",
@@ -13,11 +15,18 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "bun run typecheck && bun run lint && bun run test"
+    "check": "bun run typecheck && bun run lint && bun run check:iam && bun run test",
+    "check:iam": "bun run scripts/assert-readonly-policy.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-budgets": "^3.1112.0",
+    "@aws-sdk/client-cost-explorer": "^3.1112.0",
+    "@aws-sdk/client-organizations": "^3.1112.0",
+    "@aws-sdk/client-sts": "^3.1112.0",
     "@libsql/client": "^0.17.4",
     "@modelcontextprotocol/server": "^2",
+    "@vercel/oidc": "^3.8.4",
+    "@vercel/oidc-aws-credentials-provider": "^3.3.4",
     "mcp-handler": "^2",
     "next": "^16.3.1",
     "react": "^19.2.8",
@@ -30,6 +39,7 @@
     "@types/node": "^26.2.0",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
+    "aws-sdk-client-mock": "^4.1.0",
     "eslint": "^10.8.1",
     "eslint-config-next": "^16.3.1",
     "eslint-import-resolver-typescript": "^4.4.5",
