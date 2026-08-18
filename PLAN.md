@@ -429,6 +429,19 @@ interface keeps the option open at no ongoing cost. When it arrives:
 - BCM Data Exports discovery; chunked, checkpointed, advisory-locked cron ingestion.
 - Rollup tables; resource-level drill-down; per-view freshness indicators.
 
+**Which engine reads the Parquet is not settled, and the obvious answer is wrong.**
+Athena looked ideal — AWS-native, nothing to bundle, and the billing data never
+leaves the customer's account. But Athena writes its query results to S3 and so
+requires `s3:PutObject`, which breaks the read-only guarantee in
+[ADR-0004](docs/adr/0004-read-only-credentials-via-oidc.md) and would be rejected
+by the CI policy check. The trade-off and the current recommendation — DuckDB as
+an ingest-only tool, never in the request path — are recorded in
+[ADR-0005](docs/adr/0005-bulk-plane-query-engine.md).
+
+Note also that DuckDB is not a storage layer: it queries Parquet in place, with
+no load step. The first draft of this plan framed it as one, which is what made
+"do we even need a database?" a fair question to ask of it.
+
 ### M4 — Optimization & commitments (2 weeks)
 
 - Cost Optimization Hub + Compute Optimizer recommendations with estimated savings.
@@ -490,7 +503,7 @@ TDD is the working mode: failing test first, minimal implementation, refactor.
 | OIDC trust policy misconfigured without a `sub` condition | High — any project on the issuer could assume the role | Published template conditions on `sub` + `aud`; CI asserts it; documented as a named failure mode |
 | Vercel duration limits break large-estate ingestion | Medium | Chunked + checkpointed + advisory-locked from the start; Vercel Workflow as documented escalation |
 | The abstraction leaks and Azure needs UI changes | High — kills G2 | M6 is an explicit gate; boundary lint + conformance suite enforce it from M1 |
-| Billing data leaving the customer's AWS account | Medium — blocks some enterprise adoption | Stated openly in the README; `CostStore` seam keeps a self-host path viable if demand appears |
+| Billing data leaving the customer's AWS account | Medium — blocks some enterprise adoption | Stated openly in the README; `CostStore` seam keeps a self-host path viable. Athena would keep the data in-account but costs the read-only guarantee — see ADR-0005 |
 | Scope creep into "yet another dashboard" | Medium | Non-goals are binding; optimization deferred to M4; no automation ever |
 | Single-maintainer bus factor | Medium | ADRs capture reasoning; seed mode means contributors need no AWS account |
 
