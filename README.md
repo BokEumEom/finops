@@ -77,7 +77,27 @@ provider package, and the Azure adapter has to merge with zero UI changes.
 wired up — it stays the contributor and demo path, so the project can be developed
 and reviewed without anyone needing a cloud account.
 
-### Storage: SQLite now, libSQL later
+### What SQLite is, and is not
+
+SQLite has exactly one job here: it holds the **seeded demo dataset**. It is not
+a cache for cloud data, and it does not back the AWS path — with a provider
+configured, `createSeedSource()` is never called and the file is never opened.
+Caching the live API is Next's data cache, which is a different thing with
+different rules (it may be empty, it never has to be correct, and losing it costs
+a few cents rather than history).
+
+That is also why the build skips it. Generating the dataset takes ~14 seconds and
+produces a 65 MB file; a provider-backed deployment reads none of it, so
+`shouldBundleSeed()` leaves it out and nothing traces it into a serverless
+function. Set `FINOPS_FORCE_SEED=true` to keep both paths available in one
+deployment.
+
+The seed exists for three reasons, all of them about people rather than
+technology: contributors can run the project without a cloud account, screenshots
+and demos need no real billing data, and tests need data that does not change
+underneath them.
+
+### Seed storage: SQLite now, libSQL later
 
 Vercel functions have no persistent filesystem — each invocation gets its own
 ephemeral `/tmp`, so a SQLite file written at runtime is lost. A read-only `.db`

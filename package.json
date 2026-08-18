@@ -8,7 +8,7 @@
     "packages/*"
   ],
   "scripts": {
-    "seed": "bun run --cwd packages/seed build",
+    "seed": "bun run scripts/prepare-seed.ts",
     "dev": "bun run seed && next dev",
     "build": "bun run seed && next build",
     "start": "next start",
@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "bun run typecheck && bun run lint && bun run check:iam && bun run test",
-    "check:iam": "bun run scripts/assert-readonly-policy.ts"
+    "check:iam": "bun run scripts/assert-readonly-policy.ts",
+    "seed:force": "bun run --cwd packages/seed build"
   },
   "dependencies": {
     "@aws-sdk/client-budgets": "^3.1112.0",

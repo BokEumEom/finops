@@ -40,6 +40,17 @@ export function resolveSource(): ResolvedSource {
   const aws = readAwsConfig()
 
   if (!aws.configured) {
+    // A build with a provider configured leaves the 65 MB seed dataset out. If
+    // the provider config is then broken at runtime — a typo in the accounts
+    // JSON, say — falling back would open a database that was never shipped and
+    // fail with "no such table". Name the actual problem instead.
+    if (process.env['FINOPS_SEED_BUNDLED'] === 'false') {
+      throw new Error(
+        `Cloud provider configuration is invalid and this build has no seed dataset to fall back to. ${aws.reason} ` +
+          'Fix the provider environment variables, or rebuild with FINOPS_FORCE_SEED=true to bundle the demo dataset.',
+      )
+    }
+
     cached = {
       source: createSeedSource(),
       isSeed: true,
