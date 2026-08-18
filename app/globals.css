@@ -488,6 +488,25 @@ table.data .name {
   padding-right: 2px;
 }
 
+/*
+ * The dropdown list itself.
+ *
+ * `appearance: none` takes the `<select>` out of native widget rendering, and
+ * Chromium then paints the popup with the element's *own* background and color.
+ * `background: none` computes to transparent, so in dark mode the list rendered
+ * as white — carrying `color: var(--ink)`, which is also white. Every option was
+ * invisible, including the selected one.
+ *
+ * `color-scheme: dark` on the root does not rescue this; it only sets the UA
+ * default, which an explicit `background` overrides. So the option surface is
+ * stated outright, in both themes.
+ */
+.control select option,
+.control select optgroup {
+  background-color: var(--raised);
+  color: var(--ink);
+}
+
 .control select:focus-visible {
   outline: 2px solid var(--series-1);
   outline-offset: 3px;
@@ -790,7 +809,29 @@ table.data .name {
   overflow-wrap: normal;
 }
 
-/* Quick-pick chips: the reference report's 빠른 선택 row. */
+/* The reference report's filter row: 빠른 선택 chips, then an explicit 기간. */
+.rangebar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 18px 0 0;
+}
+
+/* Separates the two groups without drawing a box around either. */
+.fdiv {
+  width: 1px;
+  height: 20px;
+  background: var(--border-strong);
+}
+
+@media (max-width: 720px) {
+  /* Stacked, the vertical rule points at nothing. */
+  .fdiv {
+    display: none;
+  }
+}
+
 .fgroup {
   display: flex;
   align-items: center;

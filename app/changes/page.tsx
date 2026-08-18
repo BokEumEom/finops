@@ -1,10 +1,10 @@
 import { explainChange, foldContributions, periodChanges } from '@finops/core'
 import { DeltaBars } from '@/components/chart/DeltaBars'
-import { Waterfall } from '@/components/chart/Waterfall'
+import { DivergingBars } from '@/components/chart/DivergingBars'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
 import { PeriodSelect } from '@/components/ui/PeriodSelect'
-import { QuickPicks } from '@/components/ui/QuickPicks'
+import { RangeBar } from '@/components/ui/RangeBar'
 import { StatTile } from '@/components/ui/StatTile'
 import { buildColorScale } from '@/lib/colors'
 import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
@@ -29,7 +29,7 @@ export default async function ChangesPage({
 }) {
   const params = await searchParams
   const context = await getPageContext(params)
-  const { range, grain, metric, currency, meta, rangeId, t, fmt, topN } = context
+  const { range, grain, metric, currency, meta, rangeId, t, fmt, topN, months, bounds } = context
 
   const store = getSource()
   const [totals, byService] = await Promise.all([
@@ -80,11 +80,10 @@ export default async function ChangesPage({
     <>
       <PageHead title={t.changes.title} description={t.changes.description} />
 
-      <QuickPicks options={quickPicks(meta)} active={rangeId} />
+      <RangeBar options={quickPicks(meta)} active={rangeId} months={months} bounds={bounds} />
 
       <FilterBar
         showTopN
-        years={quickPicks(meta).filter((id) => id.startsWith('y'))}
         extra={[]}
         trailing={
           <PeriodSelect
@@ -129,7 +128,10 @@ export default async function ChangesPage({
         </div>
       ) : null}
 
-      <div className="grid" style={{ marginBottom: 16 }}>
+      {/* The rate and its attribution, side by side — the reference's two-column
+          MoM row. Reading "-12%" and "which services caused it" is one question,
+          and stacking them put a scroll between the halves of the answer. */}
+      <div className="grid grid-2" style={{ marginBottom: 16, alignItems: 'start' }}>
         <Card title={t.changes.ratesTitle} subtitle={t.changes.ratesSub}>
           {partialFinalPeriod ? (
             <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--ink-muted)' }}>
@@ -148,54 +150,61 @@ export default async function ChangesPage({
             {...(focus ? { selected: focus.period } : {})}
           />
         </Card>
+
+        {breakdown && folded ? (
+          <Card
+            title={t.changes.contributionTitle}
+            subtitle={t.changes.contributionSub(
+              fmt.period(breakdown.previousPeriod ?? '', grain),
+              fmt.period(breakdown.currentPeriod, grain),
+            )}
+          >
+            <DivergingBars
+              currency={currency}
+              emptyMessage={t.common.noData}
+              items={[
+                ...folded.kept.map((c) => ({ key: c.key, label: c.key, value: c.change })),
+                // The tail is folded, never dropped: these bars have to sum to
+                // the change stated in the tile above them.
+                ...(folded.foldedCount > 0
+                  ? [
+                      {
+                        key: '__other__',
+                        label: t.changes.otherStep,
+                        value: folded.foldedChange,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </Card>
+        ) : (
+          <div className="empty">
+            <p>{t.changes.noPrior}</p>
+          </div>
+        )}
       </div>
 
-      {breakdown && folded ? (
-        <>
-          <div className="grid" style={{ marginBottom: 16 }}>
-            <Card
-              title={t.changes.contributionTitle}
-              subtitle={t.changes.contributionSub(
-                fmt.period(breakdown.previousPeriod ?? '', grain),
-                fmt.period(breakdown.currentPeriod, grain),
-              )}
-            >
-              <Waterfall
-                openingLabel={fmt.period(breakdown.previousPeriod ?? '', grain)}
-                opening={breakdown.previousTotal}
-                closingLabel={fmt.period(breakdown.currentPeriod, grain)}
-                closing={breakdown.currentTotal}
-                steps={folded.kept.map((c) => ({ key: c.key, change: c.change }))}
-                otherLabel={t.changes.otherStep}
-                currency={currency}
-              />
-            </Card>
+      {breakdown ? (
+        <Card title={t.changes.summaryTitle} subtitle={t.changes.summarySub}>
+          <div className="grid grid-2" style={{ gap: 20 }}>
+            <ChangeTable
+              heading={t.changes.increaseFactors}
+              rows={breakdown.increases.slice(0, 5)}
+              colorFor={colorFor}
+              labels={t.changes}
+              format={fmt}
+            />
+            <ChangeTable
+              heading={t.changes.decreaseFactors}
+              rows={breakdown.decreases.slice(0, 5)}
+              colorFor={colorFor}
+              labels={t.changes}
+              format={fmt}
+            />
           </div>
-
-          <Card title={t.changes.summaryTitle} subtitle={t.changes.summarySub}>
-            <div className="grid grid-2" style={{ gap: 20 }}>
-              <ChangeTable
-                heading={t.changes.increaseFactors}
-                rows={breakdown.increases.slice(0, 5)}
-                colorFor={colorFor}
-                labels={t.changes}
-                format={fmt}
-              />
-              <ChangeTable
-                heading={t.changes.decreaseFactors}
-                rows={breakdown.decreases.slice(0, 5)}
-                colorFor={colorFor}
-                labels={t.changes}
-                format={fmt}
-              />
-            </div>
-          </Card>
-        </>
-      ) : (
-        <div className="empty">
-          <p>{t.changes.noPrior}</p>
-        </div>
-      )}
+        </Card>
+      ) : null}
     </>
   )
 }

@@ -2,11 +2,11 @@
 
 import { useMemo, useState } from 'react'
 import { ticksFor } from '@/lib/format'
-import { useFormatters } from '@/lib/i18n/client'
+import { useFormatters, useLocale } from '@/lib/i18n/client'
 import { useChartWidth } from './use-chart-width'
-import { ChartEmpty } from './TrendChart'
+import { ChartEmpty } from './ChartEmpty'
 import { DEFAULT_FRAME } from './types'
-import type { SeriesDef, StackDatum } from './types'
+import type { ChartMarker, SeriesDef, StackDatum } from './types'
 
 const MAX_BAR_WIDTH = 24
 /** White does the separating — never a stroke around the mark. */
@@ -24,15 +24,19 @@ export function StackedColumns({
   series,
   currency,
   grain,
+  markers = [],
   height = DEFAULT_FRAME.height,
 }: {
   data: readonly StackDatum[]
   series: readonly SeriesDef[]
   currency: string
   grain: 'daily' | 'monthly'
+  /** Periods worth calling out — detected anomalies. Must match the bucket grain. */
+  markers?: readonly ChartMarker[]
   height?: number
 }) {
   const fmt = useFormatters(currency)
+  const { t } = useLocale()
   const [ref, width] = useChartWidth()
   const [hover, setHover] = useState<number | null>(null)
 
@@ -50,7 +54,7 @@ export function StackedColumns({
   }, [data, series, plotWidth])
 
   if (data.length === 0 || series.length === 0) {
-    return <ChartEmpty height={height} message="No charges in this period." />
+    return <ChartEmpty height={height} message={t.common.noData} />
   }
 
   const { totals, ticks, top, band, barWidth } = geometry
@@ -59,6 +63,7 @@ export function StackedColumns({
 
   const xTickStep = Math.max(1, Math.ceil(data.length / (grain === 'monthly' ? 8 : 7)))
   const active = hover !== null ? data[hover] : undefined
+  const markerIndex = new Map(markers.map((m) => [m.period, m]))
 
   return (
     <div className="chart-frame" ref={ref}>
@@ -95,6 +100,23 @@ export function StackedColumns({
             </g>
           ))}
         </g>
+
+        {/* Anomaly windows, drawn under the bars so they never obscure the data. */}
+        {data.map((datum, i) =>
+          markerIndex.has(datum.period) ? (
+            <line
+              key={`marker-${datum.period}`}
+              x1={bandCenter(i)}
+              x2={bandCenter(i)}
+              y1={padTop}
+              y2={padTop + plotHeight}
+              stroke="var(--serious)"
+              strokeWidth={2}
+              opacity={0.55}
+              aria-hidden
+            />
+          ) : null,
+        )}
 
         {data.map((datum, i) => {
           let cursor = 0
@@ -190,8 +212,16 @@ export function StackedColumns({
               fontWeight: 600,
             }}
           >
-            <span>Total</span>
+            <span>{t.common.total}</span>
             <span>{fmt.currency(totals[hover] ?? 0)}</span>
+          </div>
+          <div hidden={!markerIndex.has(active.period)}>
+            <div
+              className="chart-tooltip-row"
+              style={{ color: 'var(--serious)', paddingTop: 5, fontSize: 11.5 }}
+            >
+              <span>{markerIndex.get(active.period)?.label}</span>
+            </div>
           </div>
         </div>
       ) : null}

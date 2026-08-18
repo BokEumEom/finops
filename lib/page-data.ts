@@ -6,7 +6,7 @@ import type { Dictionary } from './i18n/dictionaries/en'
 import { getTranslation } from './i18n/server'
 import type { Locale } from './i18n/locales'
 import { getSource } from './source'
-import { resolveRangeId } from './ranges'
+import { monthBounds, monthsIn, resolveViewRange } from './ranges'
 
 export interface PageContext {
   readonly meta: SourceMeta
@@ -22,6 +22,10 @@ export interface PageContext {
   readonly fmt: Formatters
   /** Series to chart before folding the rest into "Other". */
   readonly topN: number
+  /** Every finished month the source holds — the from~to control's options. */
+  readonly months: readonly string[]
+  /** The inclusive `YYYY-MM` bounds of the resolved range, for that control. */
+  readonly bounds: { readonly from: string; readonly to: string }
 }
 
 export type SearchParams = Record<string, string | string[] | undefined>
@@ -56,7 +60,14 @@ function first(params: SearchParams, key: string): string | undefined {
  */
 export async function getPageContext(searchParams: SearchParams): Promise<PageContext> {
   const [meta, translation] = await Promise.all([getSource().getMeta(), getTranslation()])
-  const resolved = resolveRangeId(first(searchParams, 'range'), meta)
+  const resolved = resolveViewRange(
+    {
+      range: first(searchParams, 'range'),
+      from: first(searchParams, 'from'),
+      to: first(searchParams, 'to'),
+    },
+    meta,
+  )
 
   const requested = first(searchParams, 'metric')
   const metric: CostColumn =
@@ -73,6 +84,8 @@ export async function getPageContext(searchParams: SearchParams): Promise<PageCo
     t: translation.t,
     fmt: createFormatters(translation.locale, meta.currency),
     topN: resolveTopN(first(searchParams, 'top')),
+    months: monthsIn(meta),
+    bounds: monthBounds(resolved.range),
   }
 }
 

@@ -1,20 +1,19 @@
-import { SmallMultiples } from '@/components/chart/SmallMultiples'
 import { BarList } from '@/components/chart/BarList'
 import { Legend } from '@/components/chart/Legend'
+import { MultiLine } from '@/components/chart/MultiLine'
 import { StackedColumns } from '@/components/chart/StackedColumns'
 import { TableView } from '@/components/chart/TableView'
-import { TrendChart } from '@/components/chart/TrendChart'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
-import { QuickPicks } from '@/components/ui/QuickPicks'
+import { RangeBar } from '@/components/ui/RangeBar'
+import { Segmented } from '@/components/ui/Segmented'
 import { StatTile } from '@/components/ui/StatTile'
 import Link from 'next/link'
 import { groupByExpiry } from '@finops/core'
 import { OTHER_LABEL, buildColorScale, orderSeries } from '@/lib/colors'
 import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
-import { previousRange } from '@/lib/ranges'
+import { previousRange, quickPicks } from '@/lib/ranges'
 import { getSource } from '@/lib/source'
-import { quickPicks } from '@/lib/ranges'
 import { ExposureNotice, SeedNotice } from './seed-notice'
 
 /** Cost data is never baked into the build. See app/anomalies/page.tsx. */
@@ -25,11 +24,17 @@ export default async function OverviewPage({
 }: {
   searchParams: Promise<SearchParams>
 }) {
-  const context = await getPageContext(await searchParams)
-  const { range, grain, metric, currency, meta, rangeId, t, fmt, topN } = context
+  const params = await searchParams
+  const context = await getPageContext(params)
+  const { range, grain, metric, currency, meta, rangeId, t, fmt, topN, months, bounds } = context
   const metricLabel = t.metrics[metric]
   const store = getSource()
   const prior = previousRange(range)
+
+  // The reference report's 합계만 / 서비스별 분해. One chart, two encodings of the
+  // same bars — not two charts, which is what this page shipped and which meant
+  // the totals and the composition could be read as different measurements.
+  const stacked = params['trend'] !== 'total'
 
   const [total, priorTotal, listTotal, billedTotal, trend, byService, priorByService, coverage, anomalies, commitmentReport] =
     await Promise.all([
@@ -73,6 +78,12 @@ export default async function OverviewPage({
   const series = orderSeries(serviceRanking, colorFor)
   const composition = pivot(byService.rows, 'ServiceName')
 
+  const totalSeries = [{ key: t.common.total, color: 'var(--series-1)' }]
+  const totalBuckets = trend.rows.map((r) => ({
+    period: r.period,
+    values: { [t.common.total]: r.cost },
+  }))
+
   const priorRanking = new Map(rank(priorByService.rows, 'ServiceName').map((s) => [s.key, s.cost]))
   const movers = serviceRanking
     .filter((s) => s.key !== OTHER_LABEL)
@@ -84,8 +95,11 @@ export default async function OverviewPage({
   const anomaliesInRange = anomalies.filter(
     (a) => a.startDate >= range.start && a.startDate < range.end,
   )
+  // A marker has to key on the bucket, not on the day. On a monthly axis the
+  // buckets are `2026-07` and an anomaly dated `2026-07-14` matched nothing, so
+  // the subtitle promised vertical rules the chart never drew.
   const markers = anomaliesInRange.map((a) => ({
-    period: a.startDate,
+    period: grain === 'monthly' ? a.startDate.slice(0, 7) : a.startDate,
     label: `${a.serviceName}: ${a.cause}`,
   }))
 
@@ -105,9 +119,9 @@ export default async function OverviewPage({
         description={t.overview.description(range.start, range.end, metricLabel)}
       />
 
-      <QuickPicks options={quickPicks(meta)} active={rangeId} />
+      <RangeBar options={quickPicks(meta)} active={rangeId} months={months} bounds={bounds} />
 
-      <FilterBar showTopN years={quickPicks(meta).filter((id) => id.startsWith('y'))} />
+      <FilterBar showTopN />
 
       <ExposureNotice meta={meta} />
       <SeedNotice meta={meta} />
@@ -226,42 +240,49 @@ export default async function OverviewPage({
 
       <div className="grid" style={{ marginBottom: 16 }}>
         <Card
-          title={t.overview.trendTitle(metricLabel)}
-          subtitle={markers.length > 0 ? t.overview.trendMarkers(markers.length) : t.anomalies.none}
+          title={t.overview.trendTitle(grain)}
+          subtitle={`${t.overview.trendSub(metricLabel)}${
+            markers.length > 0 ? ` ${t.overview.trendMarkers(markers.length)}` : ''
+          }`}
+          action={
+            <Segmented
+              param="trend"
+              value={stacked ? 'stack' : 'total'}
+              label={t.filtersExtra.breakdown}
+              options={[
+                { value: 'total', label: t.filtersExtra.totalOnly },
+                { value: 'stack', label: t.filtersExtra.byService },
+              ]}
+            />
+          }
         >
-          <TrendChart
-            points={trend.rows.map((r) => ({ period: r.period, value: r.cost }))}
+          <StackedColumns
+            data={stacked ? composition : totalBuckets}
+            series={stacked ? series : totalSeries}
             markers={markers}
             currency={currency}
             grain={grain}
-            label={metricLabel}
           />
+          {stacked ? <Legend series={series} /> : null}
           <TableView
-            data={trend.rows.map((r) => ({ period: r.period, values: { [t.common.total]: r.cost } }))}
-            series={[{ key: t.common.total, color: 'var(--series-1)' }]}
+            data={stacked ? composition : totalBuckets}
+            series={stacked ? series : totalSeries}
             currency={currency}
             grain={grain}
-            caption={t.overview.trendTitle(metricLabel)}
+            caption={t.overview.trendTitle(grain)}
           />
         </Card>
       </div>
 
       <div className="grid grid-2" style={{ marginBottom: 16 }}>
         <Card title={t.overview.topServicesTitle} subtitle={t.overview.topServicesSub}>
-          <SmallMultiples
-            periods={composition.map((c) => c.period)}
-            series={serviceRanking
-              .filter((s) => s.key !== OTHER_LABEL)
-              .slice(0, 5)
-              .map((s) => ({
-                key: s.key,
-                color: colorFor(s.key),
-                total: s.cost,
-                values: composition.map((period) => period.values[s.key] ?? 0),
-              }))}
-            grain={grain}
+          <MultiLine
+            data={composition}
+            series={series.filter((s) => s.key !== OTHER_LABEL).slice(0, 5)}
             currency={currency}
+            grain={grain}
           />
+          <Legend series={series.filter((s) => s.key !== OTHER_LABEL).slice(0, 5)} />
         </Card>
 
         <Card title={t.overview.rankingTitle} subtitle={t.overview.rankingSub}>
@@ -280,51 +301,26 @@ export default async function OverviewPage({
         </Card>
       </div>
 
-      <div className="grid grid-2">
-        <Card
-          title={t.overview.compositionTitle}
-          subtitle={t.overview.compositionSub}
-        >
-          <StackedColumns
-            data={composition}
-            series={series}
-            currency={currency}
-            grain={grain}
-          />
-          <Legend series={series} />
-          <TableView
-            data={composition}
-            series={series}
-            currency={currency}
-            grain={grain}
-            caption={t.overview.compositionTitle}
-          />
-        </Card>
-
-        <Card
-          title={t.overview.moversTitle}
-          subtitle={t.overview.moversSub}
-        >
-          <BarList
-            currency={currency}
-            showShare={false}
-            emptyMessage={t.common.noData}
-            items={movers.map((m) => ({
-              key: m.key,
-              label: m.key,
-              value: m.change,
-              // Diverging: a cost increase is the warm pole, a decrease the cool one.
-              color: m.change > 0 ? 'var(--series-8)' : 'var(--series-1)',
-              note: m.change > 0 ? t.overview.moverUp : t.overview.moverDown,
-            }))}
-          />
-          <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: '16px 0 0' }}>
-            {hasComparison
-              ? t.overview.moversTotals(fmt.compact(priorTotal ?? 0), fmt.compact(total))
-              : t.overview.noComparison}
-          </p>
-        </Card>
-      </div>
+      <Card title={t.overview.moversTitle} subtitle={t.overview.moversSub}>
+        <BarList
+          currency={currency}
+          showShare={false}
+          emptyMessage={t.common.noData}
+          items={movers.map((m) => ({
+            key: m.key,
+            label: m.key,
+            value: m.change,
+            // Diverging: a cost increase is the warm pole, a decrease the cool one.
+            color: m.change > 0 ? 'var(--series-8)' : 'var(--series-1)',
+            note: m.change > 0 ? t.overview.moverUp : t.overview.moverDown,
+          }))}
+        />
+        <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: '16px 0 0' }}>
+          {hasComparison
+            ? t.overview.moversTotals(fmt.compact(priorTotal ?? 0), fmt.compact(total))
+            : t.overview.noComparison}
+        </p>
+      </Card>
     </>
   )
 }

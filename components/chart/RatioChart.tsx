@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { formatPercent } from '@/lib/format'
 import { useFormatters } from '@/lib/i18n/client'
 import { useChartWidth } from './use-chart-width'
-import { ChartEmpty } from './TrendChart'
+import { ChartEmpty } from './ChartEmpty'
 import { DEFAULT_FRAME } from './types'
 import type { SeriesDef } from './types'
 

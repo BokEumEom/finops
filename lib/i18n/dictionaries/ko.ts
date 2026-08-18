@@ -138,15 +138,16 @@ export const ko: Dictionary = {
     nextExpiryFoot: (count: number, monthly: string) => `약정 ${count}건 · 월 ${monthly}`,
     anomaliesDetected: '이상 징후',
     anomaliesFoot: (amount: string) => `추정 영향 ${amount}`,
-    trendTitle: (metric: string) => `${metric} 추이`,
+    trendTitle: (grain: 'daily' | 'monthly') =>
+      grain === 'monthly' ? '월별 비용 추이' : '일별 비용 추이',
+    trendSub: (metric: string) =>
+      `구간별 ${metric}입니다. 「서비스별 분해」로 바꾸면 각 막대의 구성이 보입니다.`,
     trendMarkers: (n: number) => `세로선은 감지된 이상 징후 ${n}건입니다.`,
     topServicesTitle: '주요 서비스 월별 추이 (Top 5)',
     topServicesSub:
-      '선택 기간 합계 상위 5개 서비스입니다. 동일한 금액 축을 사용합니다 — 누적 막대는 구성비를 보여주고, 추세는 평평한 기준선 위에서만 읽힙니다.',
+      '선택 기간 합계 상위 5개 서비스입니다. 동일한 금액 축을 사용합니다 — 월 $9,000짜리와 $200짜리가 같은 높이로 그려지지 않습니다.',
     rankingTitle: '서비스별 비용 순위',
     rankingSub: '선택 기간 합계 기준 내림차순.',
-    compositionTitle: '월별 비용 추이',
-    compositionSub: '기간 총액 기준 누적입니다. 소액 서비스는 「기타」로 묶입니다.',
     moversTitle: '전월 대비 핵심 변동',
     moversSub: '같은 길이의 직전 기간과 비교한 변동입니다.',
     moverUp: '증가',
@@ -279,7 +280,7 @@ export const ko: Dictionary = {
     decrease: '감소',
     contributionTitle: '서비스별 증감 기여도',
     contributionSub: (from: string, to: string) =>
-      `${from}에서 ${to}로 가는 단계입니다. 막대의 합이 변동액과 일치하므로, 꼬리는 버리지 않고 하나로 묶습니다.`,
+      `${from} → ${to}, 서비스별 기여도입니다. 막대의 합이 위의 변동액과 일치하므로, 꼬리는 버리지 않고 하나로 묶습니다.`,
     opening: '직전',
     closing: '현재',
     otherStep: '그 외 전체',
@@ -297,6 +298,9 @@ export const ko: Dictionary = {
 
   filtersExtra: {
     quickPick: '빠른 선택',
+    rangeLabel: '기간',
+    rangeFrom: '시작 월',
+    rangeTo: '종료 월',
     year: (y: string) => `${y}년`,
     topN: 'Top N',
     all: '전체',

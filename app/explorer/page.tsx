@@ -4,7 +4,7 @@ import { StackedColumns } from '@/components/chart/StackedColumns'
 import { TableView } from '@/components/chart/TableView'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
-import { QuickPicks } from '@/components/ui/QuickPicks'
+import { RangeBar } from '@/components/ui/RangeBar'
 import { buildColorScale, orderSeries } from '@/lib/colors'
 import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
 import { getSource } from '@/lib/source'
@@ -32,7 +32,7 @@ export default async function ExplorerPage({
 }) {
   const params = await searchParams
   const context = await getPageContext(params)
-  const { range, grain, metric, currency, meta, rangeId, t, fmt, topN } = context
+  const { range, grain, metric, currency, meta, rangeId, t, fmt, topN, months, bounds } = context
   const metricLabel = t.metrics[metric]
   const groupLabel = (column: DimensionColumn) => t.columns[column]
 
@@ -64,11 +64,10 @@ export default async function ExplorerPage({
         description={t.explorer.description}
       />
 
-      <QuickPicks options={quickPicks(meta)} active={rangeId} />
+      <RangeBar options={quickPicks(meta)} active={rangeId} months={months} bounds={bounds} />
 
       <FilterBar
         showTopN
-        years={quickPicks(meta).filter((id) => id.startsWith('y'))}
         extra={[
           {
             param: 'groupBy',

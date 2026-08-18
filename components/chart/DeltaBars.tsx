@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { formatSignedPercent } from '@/lib/format'
 import { useFormatters } from '@/lib/i18n/client'
 import { useChartWidth } from './use-chart-width'
-import { ChartEmpty } from './TrendChart'
+import { ChartEmpty } from './ChartEmpty'
 
 /**
  * Period-over-period change, as bars either side of a zero line.

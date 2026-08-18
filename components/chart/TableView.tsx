@@ -1,6 +1,6 @@
 'use client'
 
-import { useFormatters } from '@/lib/i18n/client'
+import { useFormatters, useLocale } from '@/lib/i18n/client'
 import type { SeriesDef, StackDatum } from './types'
 
 /**
@@ -25,24 +25,25 @@ export function TableView({
   caption: string
 }) {
   const fmt = useFormatters(currency)
+  const { t } = useLocale()
   if (data.length === 0) return null
 
   return (
     <details className="disclosure">
-      <summary>Table view</summary>
+      <summary>{t.common.tableView}</summary>
       <div className="disclosure-body table-wrap">
         <table className="data">
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
-              <th scope="col">Period</th>
+              <th scope="col">{t.common.period}</th>
               {series.map((s) => (
                 <th key={s.key} scope="col" style={{ textAlign: 'right' }}>
                   {s.key}
                 </th>
               ))}
               <th scope="col" style={{ textAlign: 'right' }}>
-                Total
+                {t.common.total}
               </th>
             </tr>
           </thead>

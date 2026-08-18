@@ -136,16 +136,17 @@ export const en = {
       `${count} commitment${count === 1 ? '' : 's'} · ${monthly} a month`,
     anomaliesDetected: 'Anomalies detected',
     anomaliesFoot: (amount: string) => `${amount} estimated impact`,
-    trendTitle: (metric: string) => `${metric} trend`,
+    trendTitle: (grain: 'daily' | 'monthly'): string =>
+      grain === 'monthly' ? 'Monthly cost trend' : 'Daily cost trend',
+    trendSub: (metric: string) =>
+      `${metric} per bucket. Switch to the service breakdown to see what makes up each bar.`,
     trendMarkers: (n: number) =>
       `Vertical rules mark the ${n} detected ${n === 1 ? 'anomaly' : 'anomalies'}.`,
     topServicesTitle: 'Top services over time',
     topServicesSub:
-      'The five largest services by period total, on one shared money axis. Stacking shows composition; only a flat baseline shows trend.',
+      'The five largest services by period total, on one shared money axis — so a $9k service and a $200 one do not draw the same height.',
     rankingTitle: 'Cost ranking by service',
     rankingSub: 'Period total, largest first.',
-    compositionTitle: 'Monthly cost trend',
-    compositionSub: 'Stacked to the period total. Smaller services fold into Other.',
     moversTitle: 'Key changes against the previous period',
     moversSub: 'Change against the previous period of equal length.',
     moverUp: 'increase',
@@ -278,7 +279,7 @@ export const en = {
     decrease: 'Decrease',
     contributionTitle: 'Contribution by service',
     contributionSub: (from: string, to: string) =>
-      `Steps from ${from} to ${to}. The bars sum to the change, so the tail is folded rather than dropped.`,
+      `${from} → ${to}, by service. The bars sum to the change stated above, so the tail is folded rather than dropped.`,
     opening: 'Previous',
     closing: 'Current',
     otherStep: 'Everything else',
@@ -296,6 +297,9 @@ export const en = {
 
   filtersExtra: {
     quickPick: 'Quick pick',
+    rangeLabel: 'Period',
+    rangeFrom: 'From month',
+    rangeTo: 'To month',
     year: (y: string) => `${y}`,
     topN: 'Top N',
     all: 'All',

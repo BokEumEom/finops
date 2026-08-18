@@ -4,7 +4,6 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useCallback, useTransition, type ReactNode } from 'react'
 import { SELECTABLE_COST_METRICS, type CostColumn } from '@finops/focus'
 import { useLocale } from '@/lib/i18n/client'
-import { RANGE_PRESETS, yearOf } from '@/lib/ranges'
 
 export interface FilterOption {
   readonly value: string
@@ -24,15 +23,12 @@ export interface FilterOption {
 export function FilterBar({
   showMetric = true,
   showTopN = false,
-  /** Calendar years present in the data, so the two period controls agree. */
-  years = [],
   extra,
   trailing,
 }: {
   showMetric?: boolean
   /** Top-N selector, for screens that rank or stack by service. */
   showTopN?: boolean
-  years?: readonly string[]
   extra?: readonly {
     param: string
     label: string
@@ -58,10 +54,9 @@ export function FilterBar({
     [params, pathname, router],
   )
 
-  // Every id the chips can produce has to be an option here too. It was not, so
-  // picking "2026년" left this select showing "Last 7 days" — two controls
-  // describing the same state differently, which is worse than one control.
-  const range = params.get('range') ?? '30d'
+  // The period lives entirely in RangeBar — chips for the common windows, an
+  // explicit month pair for everything else. A third control here could only
+  // repeat or contradict them.
   const metric = (params.get('metric') ?? 'EffectiveCost') as CostColumn
   const activeMetric = SELECTABLE_COST_METRICS.includes(metric) ? metric : 'EffectiveCost'
 
@@ -74,22 +69,6 @@ export function FilterBar({
 
   return (
     <div className="filter-bar" style={{ opacity: isPending ? 0.62 : 1 }}>
-      <label className="control">
-        <span className="control-label">{t.filters.period}</span>
-        <select value={range} onChange={(e) => setParam('range', e.target.value)}>
-          {RANGE_PRESETS.map((preset) => (
-            <option key={preset.id} value={preset.id}>
-              {t.ranges[preset.id]}
-            </option>
-          ))}
-          {years.map((id) => (
-            <option key={id} value={id}>
-              {t.filtersExtra.year(yearOf(id) ?? id)}
-            </option>
-          ))}
-        </select>
-      </label>
-
       {showMetric ? (
         <label className="control">
           <span className="control-label">{t.filters.metric}</span>

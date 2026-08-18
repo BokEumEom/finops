@@ -17,7 +17,7 @@ import { RatioChart, RatioTableView } from '@/components/chart/RatioChart'
 import { StackedColumns } from '@/components/chart/StackedColumns'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
-import { QuickPicks } from '@/components/ui/QuickPicks'
+import { RangeBar } from '@/components/ui/RangeBar'
 import { StatTile } from '@/components/ui/StatTile'
 import { STATUS_COLORS } from '@/lib/colors'
 import { getPageContext, type SearchParams } from '@/lib/page-data'
@@ -41,7 +41,7 @@ export default async function CommitmentsPage({
   searchParams: Promise<SearchParams>
 }) {
   const context = await getPageContext(await searchParams)
-  const { range, grain, meta, rangeId, t, fmt } = context
+  const { range, grain, meta, rangeId, t, fmt, months, bounds } = context
 
   const report = await getSource().commitments(range, grain)
   const today = meta.endDate
@@ -108,11 +108,10 @@ export default async function CommitmentsPage({
     <>
       <PageHead title={t.commitments.title} description={t.commitments.description} />
 
-      <QuickPicks options={quickPicks(meta)} active={rangeId} />
+      <RangeBar options={quickPicks(meta)} active={rangeId} months={months} bounds={bounds} />
 
       <FilterBar
         showMetric={false}
-        years={quickPicks(meta).filter((id) => id.startsWith('y'))}
       />
 
       {report.unavailable ? (
