@@ -1,19 +1,13 @@
-import { COST_METRICS } from '@finops/focus'
 import { SHARED_COST_STRATEGIES, allocate, type SharedCostStrategy } from '@finops/core'
 import { BarList } from '@/components/chart/BarList'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
 import { StatTile } from '@/components/ui/StatTile'
 import { buildColorScale } from '@/lib/colors'
-import { formatCurrency, formatPercent } from '@/lib/format'
 import { getPageContext, type SearchParams } from '@/lib/page-data'
 import { getSource } from '@/lib/source'
 
-const TAG_OPTIONS = [
-  { value: 'team', label: 'Team' },
-  { value: 'service', label: 'Service' },
-  { value: 'env', label: 'Environment' },
-] as const
+const TAG_KEYS = ['team', 'service', 'env'] as const
 
 function isStrategy(value: string | undefined): value is SharedCostStrategy {
   return SHARED_COST_STRATEGIES.some((s) => s.id === value)
@@ -29,10 +23,27 @@ export default async function AllocationPage({
 }) {
   const params = await searchParams
   const context = await getPageContext(params)
-  const { range, metric, currency } = context
+  const { range, metric, currency, t, fmt } = context
+  const metricLabel = t.metrics[metric]
+
+  // Strategy copy lives in the dictionary rather than in @finops/core: the core
+  // owns the arithmetic, and a package that must not know what a screen is
+  // certainly must not know what language one is rendered in.
+  const strategyText: Record<SharedCostStrategy, { label: string; description: string }> = {
+    unallocated: { label: t.allocation.strategyUnallocated, description: t.allocation.strategyUnallocatedDesc },
+    proportional: { label: t.allocation.strategyProportional, description: t.allocation.strategyProportionalDesc },
+    even: { label: t.allocation.strategyEven, description: t.allocation.strategyEvenDesc },
+  }
+  const tagLabels: Record<(typeof TAG_KEYS)[number], string> = {
+    team: t.allocation.tagTeam,
+    service: t.allocation.tagService,
+    env: t.allocation.tagEnv,
+  }
 
   const tagKeyParam = typeof params['tag'] === 'string' ? params['tag'] : undefined
-  const tagKey = TAG_OPTIONS.some((t) => t.value === tagKeyParam) ? tagKeyParam! : 'team'
+  const tagKey = (TAG_KEYS as readonly string[]).includes(tagKeyParam ?? '')
+    ? (tagKeyParam as (typeof TAG_KEYS)[number])
+    : 'team'
 
   const strategyParam = typeof params['split'] === 'string' ? params['split'] : undefined
   const strategy: SharedCostStrategy = isStrategy(strategyParam) ? strategyParam : 'unallocated'
@@ -44,54 +55,61 @@ export default async function AllocationPage({
   )
 
   const colorFor = buildColorScale(result.lines.map((l) => l.key))
-  const activeStrategy = SHARED_COST_STRATEGIES.find((s) => s.id === strategy)!
   const unallocatedShare = result.total > 0 ? result.unallocated / result.total : 0
 
   return (
     <>
       <PageHead
-        title="Allocation"
-        description="Showback grouped directly on the tag value. Untagged cost is shown, never quietly spread — the gap is the tagging backlog, and hiding it removes the only reason anyone would close it."
+        title={t.allocation.title}
+        description={t.allocation.description}
       />
 
       <FilterBar
         extra={[
-          { param: 'tag', label: 'Allocate by', value: tagKey, options: [...TAG_OPTIONS] },
+          {
+            param: 'tag',
+            label: t.allocation.allocateBy,
+            value: tagKey,
+            options: TAG_KEYS.map((key) => ({ value: key, label: tagLabels[key] })),
+          },
           {
             param: 'split',
-            label: 'Shared cost',
+            label: t.allocation.sharedCost,
             value: strategy,
-            options: SHARED_COST_STRATEGIES.map((s) => ({ value: s.id, label: s.label })),
+            options: SHARED_COST_STRATEGIES.map((s) => ({
+              value: s.id,
+              label: strategyText[s.id].label,
+            })),
           },
         ]}
       />
 
       <div className="grid grid-4" style={{ marginBottom: 16 }}>
         <StatTile
-          label={`Total ${COST_METRICS[metric].label.toLowerCase()}`}
-          value={formatCurrency(result.total, currency)}
-          foot={<span>{range.start} to {range.end}</span>}
+          label={t.allocation.totalLabel(metricLabel)}
+          value={fmt.currency(result.total)}
+          foot={<span>{range.start} ~ {range.end}</span>}
         />
         <StatTile
-          label="Attributed"
-          value={formatCurrency(result.total - result.unallocated, currency)}
-          foot={<span>{formatPercent(1 - unallocatedShare)} of the total</span>}
+          label={t.allocation.attributed}
+          value={fmt.currency(result.total - result.unallocated)}
+          foot={<span>{t.allocation.attributedFoot(fmt.percent(1 - unallocatedShare))}</span>}
         />
         <StatTile
-          label="Unallocated"
-          value={formatCurrency(result.unallocated, currency)}
+          label={t.allocation.unallocated}
+          value={fmt.currency(result.unallocated)}
           foot={
             <span>
               {strategy === 'unallocated'
-                ? `${formatPercent(unallocatedShare)} carries no ${tagKey} tag`
-                : `spread across ${result.lines.length} owners`}
+                ? t.allocation.unallocatedNoTag(fmt.percent(unallocatedShare), tagKey)
+                : t.allocation.unallocatedSpread(result.lines.length)}
             </span>
           }
         />
         <StatTile
-          label="Owners"
-          value={String(result.lines.length)}
-          foot={<span>distinct {tagKey} values</span>}
+          label={t.allocation.owners}
+          value={fmt.count(result.lines.length)}
+          foot={<span>{t.allocation.ownersFoot(tagKey)}</span>}
         />
       </div>
 
@@ -100,10 +118,8 @@ export default async function AllocationPage({
           ◆
         </span>
         <p style={{ margin: 0 }}>
-          <strong>{activeStrategy.label}.</strong> {activeStrategy.description} Whatever the
-          strategy, attributed plus unallocated always equals{' '}
-          {formatCurrency(result.total, currency)} — the numbers reconcile to the invoice by
-          construction.
+          <strong>{strategyText[strategy].label}.</strong> {strategyText[strategy].description}{' '}
+          {t.allocation.reconcile(fmt.currency(result.total))}
         </p>
       </div>
 
@@ -117,17 +133,14 @@ export default async function AllocationPage({
           ◆
         </span>
         <p style={{ margin: 0 }}>
-          <strong>Grouping is on the raw {tagKey} tag.</strong> If a {tagKey} is renamed,
-          historical figures here move with it — a reorg silently rewrites the past. Keeping
-          organizational structure in a separate, effective-dated mapping is what fixes that,
-          and it is not built yet (M7).
+          <strong>{t.allocation.caveatTitle(tagKey)}</strong> {t.allocation.caveatBody(tagKey)}
         </p>
       </div>
 
       <div className="grid grid-2">
         <Card
-          title={`Cost by ${tagKey}`}
-          subtitle={`${COST_METRICS[metric].label}, ${range.start} to ${range.end}.`}
+          title={t.allocation.byTagTitle(tagKey)}
+          subtitle={t.allocation.byTagSub(metricLabel, range.start, range.end)}
         >
           <BarList
             currency={currency}
@@ -139,22 +152,22 @@ export default async function AllocationPage({
               color: colorFor(line.key),
               // Share of the true total, so it agrees with the table beside it —
               // a percentage computed over only the charted rows would not.
-              note: formatPercent(line.share, 0),
+              note: fmt.percent(line.share, 0),
             }))}
-            emptyMessage={`No charge in this period carries a ${tagKey} tag.`}
+            emptyMessage={t.allocation.emptyBar(tagKey)}
           />
         </Card>
 
-        <Card title="Breakdown" subtitle="Direct attribution versus assigned shared cost.">
+        <Card title={t.allocation.breakdownTitle} subtitle={t.allocation.breakdownSub}>
           <div className="table-wrap">
             <table className="data">
               <thead>
                 <tr>
-                  <th scope="col">Owner</th>
-                  <th scope="col" style={{ textAlign: 'right' }}>Direct</th>
-                  <th scope="col" style={{ textAlign: 'right' }}>Shared</th>
-                  <th scope="col" style={{ textAlign: 'right' }}>Total</th>
-                  <th scope="col" style={{ textAlign: 'right' }}>Share</th>
+                  <th scope="col">{t.allocation.colOwner}</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>{t.allocation.colDirect}</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>{t.allocation.colShared}</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>{t.common.total}</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>{t.common.share}</th>
                 </tr>
               </thead>
               <tbody>
@@ -164,14 +177,14 @@ export default async function AllocationPage({
                       <span className="swatch" style={{ background: colorFor(line.key) }} aria-hidden />
                       {line.key}
                     </td>
-                    <td className="num">{formatCurrency(line.directCost, currency)}</td>
+                    <td className="num">{fmt.currency(line.directCost)}</td>
                     <td className="num" style={{ color: line.sharedCost > 0 ? undefined : 'var(--ink-muted)' }}>
-                      {line.sharedCost > 0 ? formatCurrency(line.sharedCost, currency) : '—'}
+                      {line.sharedCost > 0 ? fmt.currency(line.sharedCost) : '—'}
                     </td>
                     <td className="num" style={{ fontWeight: 600 }}>
-                      {formatCurrency(line.totalCost, currency)}
+                      {fmt.currency(line.totalCost)}
                     </td>
-                    <td className="num">{formatPercent(line.share)}</td>
+                    <td className="num">{fmt.percent(line.share)}</td>
                   </tr>
                 ))}
                 {result.unallocated > 0 ? (
@@ -182,14 +195,14 @@ export default async function AllocationPage({
                         style={{ background: 'var(--series-other)' }}
                         aria-hidden
                       />
-                      Unallocated
+                      {t.allocation.unallocated}
                     </td>
-                    <td className="num">{formatCurrency(result.unallocated, currency)}</td>
+                    <td className="num">{fmt.currency(result.unallocated)}</td>
                     <td className="num" style={{ color: 'var(--ink-muted)' }}>—</td>
                     <td className="num" style={{ fontWeight: 600 }}>
-                      {formatCurrency(result.unallocated, currency)}
+                      {fmt.currency(result.unallocated)}
                     </td>
-                    <td className="num">{formatPercent(unallocatedShare)}</td>
+                    <td className="num">{fmt.percent(unallocatedShare)}</td>
                   </tr>
                 ) : null}
               </tbody>

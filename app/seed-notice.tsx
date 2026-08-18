@@ -1,5 +1,7 @@
 import type { SourceMeta } from '@finops/core'
 import { checkExposure } from '@/lib/exposure'
+import { createFormatters } from '@/lib/format'
+import { getTranslation } from '@/lib/i18n/server'
 
 /**
  * Say plainly that the numbers are invented.
@@ -12,9 +14,11 @@ import { checkExposure } from '@/lib/exposure'
  * A public deployment serving live billing data is the one misconfiguration that
  * looks completely normal from the inside. Say it on the screen.
  */
-export function ExposureNotice({ meta }: { meta: SourceMeta }) {
+export async function ExposureNotice({ meta }: { meta: SourceMeta }) {
   const warning = checkExposure({ isSeed: meta.isSeed })
   if (!warning) return null
+
+  const { t } = await getTranslation()
 
   return (
     <div
@@ -26,14 +30,18 @@ export function ExposureNotice({ meta }: { meta: SourceMeta }) {
         ◆
       </span>
       <p style={{ margin: 0 }}>
-        <strong>{warning.title}</strong> {warning.detail}
+        <strong>{t.notices.exposureTitle}</strong> {t.notices.exposureBody}{' '}
+        {t.notices.exposureAdvice[warning.platform]}
       </p>
     </div>
   )
 }
 
-export function SeedNotice({ meta }: { meta: SourceMeta }) {
+export async function SeedNotice({ meta }: { meta: SourceMeta }) {
   if (!meta.isSeed) return null
+
+  const { locale, t } = await getTranslation()
+  const fmt = createFormatters(locale, meta.currency)
 
   return (
     <div className="notice" style={{ marginBottom: 16 }}>
@@ -41,9 +49,8 @@ export function SeedNotice({ meta }: { meta: SourceMeta }) {
         ◆
       </span>
       <p style={{ margin: 0 }}>
-        <strong>Synthetic data.</strong> Every figure here comes from a generated FOCUS 1.2
-        dataset covering {meta.startDate} to {meta.endDate} ({meta.rowCount.toLocaleString()}{' '}
-        charge records) — no cloud account is connected. Connect AWS to replace it.
+        <strong>{t.notices.seedTitle}</strong>{' '}
+        {t.notices.seedBody(meta.startDate, meta.endDate, fmt.count(meta.rowCount))}
       </p>
     </div>
   )

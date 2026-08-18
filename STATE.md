@@ -15,10 +15,10 @@ closes, a decision changes, or a known gap opens or closes.
 
 | | |
 | --- | --- |
-| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment |
+| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) |
 | **Next up** | M4 commitments (only item with a real deadline — see §7) |
 | **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
-| **Tests** | 92 passing across 9 files |
+| **Tests** | 105 passing across 10 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
 
 ### Run it
@@ -54,6 +54,10 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
 - **API budget** — Cost Explorer bills per *paginated* request, so pages are
   charged individually and pagination stops at a ceiling instead of running away.
 - **Cache** — three-hour TTL on the live source. This is why M2 needs no database.
+- **English and Korean**, negotiated from a cookie then `Accept-Language`. The
+  Korean dictionary is typed as the English one, so a missing key fails the build
+  rather than rendering English inside a Korean sentence. Numbers follow the
+  language: `$250.2K` / `$25만`, `Jul 14` / `7월 14일`.
 - **MCP server** at `/api/mcp` — 8 provider-agnostic tools, 2 resources, 2 prompts.
 - **Deploy templates** — CloudFormation (hub + member roles), Terraform module,
   both clean under `cfn-lint` / `terraform validate`.
@@ -95,6 +99,8 @@ tense and it read as shipped.
 | Elasticity metrics | — | Only a seed-generator parameter, no screen |
 | Azure adapter | M6 | The extensibility claim is enforced but unproven |
 | No published container image | — | Users build it themselves; no registry, no tags, no SBOM |
+| MCP tool descriptions are English-only | — | The UI is translated; the agent-facing surface is not |
+| Locale is not in the URL | — | A shared link cannot force a language (deliberate — see i18n/locales.ts) |
 | AWS deploy templates never deployed | — | `cfn-lint` passes; the trust policies are unexercised |
 
 ---
@@ -237,6 +243,7 @@ running something rather than by reading it.
 | The hub role always took the Vercel OIDC path | A container setting `FINOPS_AWS_HUB_ROLE_ARN` — the natural thing for multi-account — failed looking for a token that host never issues, and the error said nothing about why. Every test passed, because none ran off Vercel. |
 | The exposure warning keyed on `VERCEL_ENV` | So the one guard against publishing a cloud bill was inert on exactly the hosts where the port is most likely to be open. |
 | Connections claimed "OIDC federation" everywhere | True on one host of four, printed on the screen people open when credentials are not working. |
+| Rendered "vs the previous 30 30 days" | The sentence interpolated the count and was also handed a unit string that already contained it. Both arguments were correctly-typed strings, so nothing failed — found by reading the page in a browser. |
 | The read-only IAM checker flagged `aws:SourceAccount` | A condition key, not an action. Same class of error as the `ce:` regression, in the opposite direction: over-matching instead of under-matching. Fixed by namespace, not by allowlisting one string. |
 
 ---

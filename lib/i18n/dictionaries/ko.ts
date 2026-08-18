@@ -1,0 +1,337 @@
+import type { Dictionary } from './en'
+
+/**
+ * Korean.
+ *
+ * Typed as `Dictionary`, so a key that goes missing here fails the build rather
+ * than silently rendering English next to a Korean sentence.
+ *
+ * Two translation choices worth recording, because both were judgement calls:
+ *
+ * - **FOCUS column names are transliterated, not translated.** `EffectiveCost`
+ *   stays "실질 비용" in prose but the spec term is kept where it identifies a
+ *   column, because an operator comparing this screen against the FOCUS
+ *   specification or an AWS export needs the same word in both places.
+ * - **"상각" over "분할상환"** for amortized. It is the term Korean cloud cost
+ *   reports actually use, including AWS Korea's own console copy.
+ */
+export const ko: Dictionary = {
+  locale: {
+    label: '언어',
+    switchTo: (language: string) => `${language}(으)로 전환`,
+  },
+
+  nav: {
+    brand: 'FinOps',
+    analyse: '분석',
+    govern: '관리',
+    configure: '설정',
+    overview: '개요',
+    explorer: '탐색',
+    allocation: '비용 배분',
+    coverage: '태그 커버리지',
+    budgets: '예산',
+    anomalies: '이상 징후',
+    connections: '연결',
+    appearance: '화면',
+    themeLight: '밝게',
+    themeDark: '어둡게',
+    themeAuto: '자동',
+    themeGroup: '색상 테마',
+    main: '주 메뉴',
+  },
+
+  filters: {
+    period: '기간',
+    metric: '비용 기준',
+    groupBy: '분류 기준',
+    dimension: '디멘션',
+    tag: '태그',
+    strategy: '공유 비용',
+  },
+
+  ranges: {
+    '7d': '최근 7일',
+    '30d': '최근 30일',
+    '90d': '최근 90일',
+    '6m': '최근 6개월',
+    '12m': '최근 12개월',
+  },
+
+  metrics: {
+    EffectiveCost: '실질 비용',
+    BilledCost: '청구 비용',
+    ListCost: '정가 비용',
+    ContractedCost: '계약 비용',
+    effectiveDescription:
+      '약정 할인을 실제로 사용한 워크로드에 상각해 반영합니다. 비용 배분과 쇼백에는 이 기준을 쓰세요.',
+    billedDescription: '해당 기간 인보이스에 실제로 찍히는 금액입니다. 재무 대사에는 이 기준을 쓰세요.',
+    listDescription: '할인 이전의 공시 단가입니다. 할인이 얼마를 벌어주는지 측정할 때 쓰세요.',
+    contractedDescription: '약정 할인 적용 전, 협상된 단가입니다.',
+  },
+
+  columns: {
+    BillingAccountId: '결제 계정 ID',
+    BillingAccountName: '결제 계정',
+    SubAccountId: '계정 ID',
+    SubAccountName: '계정',
+    ServiceName: '서비스',
+    ServiceCategory: '서비스 분류',
+    RegionId: '리전 ID',
+    RegionName: '리전',
+    ResourceId: '리소스 ID',
+    ResourceName: '리소스',
+    ResourceType: '리소스 유형',
+    ChargeCategory: '과금 분류',
+    ChargeDescription: '과금 설명',
+    CommitmentDiscountType: '약정 유형',
+    CommitmentDiscountStatus: '약정 상태',
+    PricingUnit: '과금 단위',
+    SkuId: 'SKU',
+    ProviderName: '프로바이더',
+    PublisherName: '퍼블리셔',
+    InvoiceIssuerName: '인보이스 발행자',
+    BilledCost: '청구 비용',
+    EffectiveCost: '실질 비용',
+    ListCost: '정가 비용',
+    ContractedCost: '계약 비용',
+  },
+
+  common: {
+    other: '기타',
+    untagged: '태그 없음',
+    total: '합계',
+    none: '(없음)',
+    tableView: '표로 보기',
+    period: '기간',
+    value: '값',
+    share: '비중',
+    change: '증감',
+    noData: '이 기간에는 데이터가 없습니다.',
+    days: (n: number) => `${n}일`,
+    months: (n: number) => `${n}개월`,
+  },
+
+  overview: {
+    title: '개요',
+    description: (start: string, end: string, metric: string) =>
+      `${start} ~ ${end} 기간의 비용 흐름입니다. ${metric} 기준.`,
+    heroLabel: (metric: string) => `총 ${metric}`,
+    versus: (unit: string) => `직전 ${unit} 대비`,
+    lensBilled: '청구',
+    lensEffective: '실질',
+    lensList: '정가',
+    lensBilledHint: '인보이스 기준',
+    lensEffectiveHint: '워크로드에 상각',
+    lensListHint: '할인 이전',
+    runRateDaily: '일 평균 지출',
+    runRateMonthly: '월 평균 지출',
+    runRateFoot: '기간 평균',
+    allocatable: '배분 가능 비용',
+    allocatableFoot: (amount: string) => `미배분 ${amount}`,
+    savingsRate: '실질 할인율',
+    savingsRateFoot: (amount: string) => `정가 대비 ${amount} 절감`,
+    anomaliesDetected: '이상 징후',
+    anomaliesFoot: (amount: string) => `추정 영향 ${amount}`,
+    trendTitle: (metric: string) => `${metric} 추이`,
+    trendMarkers: (n: number) => `세로선은 감지된 이상 징후 ${n}건입니다.`,
+    compositionTitle: '서비스별 구성',
+    compositionSub: '기간 총액 기준 누적입니다. 소액 서비스는 「기타」로 묶입니다.',
+    moversTitle: '주요 증감',
+    moversSub: '같은 길이의 직전 기간과 비교한 변동입니다.',
+    moverUp: '증가',
+    moverDown: '감소',
+    moversTotals: (previous: string, current: string) =>
+      `직전 ${previous} → 현재 ${current}.`,
+  },
+
+  explorer: {
+    title: '탐색',
+    description:
+      'FOCUS 디멘션 아무거나 기준으로 지출을 나눠 봅니다. MCP 도구도 같은 쿼리 형태를 쓰기 때문에, 에이전트도 사람과 똑같은 질문을 할 수 있습니다.',
+    groupBy: '분류 기준',
+    resultsTitle: (metric: string, dimension: string) => `${dimension}별 ${metric}`,
+    resultsSub: (start: string, end: string, topN: number) =>
+      `${start} ~ ${end} · 상위 ${topN}개 표시, 나머지는 「기타」로 묶음.`,
+    partialBuckets: ' 첫 구간과 마지막 구간은 월의 일부만 포함합니다.',
+    rankedTitle: '순위별 합계',
+    rankedSub: (total: string) => `기간 합계 ${total}.`,
+    averageDaily: '일 평균',
+    averageMonthly: '월 평균',
+  },
+
+  allocation: {
+    title: '비용 배분',
+    description:
+      '태그 값 그대로 묶은 쇼백입니다. 태그 없는 비용은 조용히 나눠 넣지 않고 그대로 보여줍니다 — 그 격차가 곧 태깅 백로그이고, 감추면 그걸 해소할 유일한 이유가 사라집니다.',
+    allocateBy: '배분 기준',
+    sharedCost: '공유 비용',
+    tagTeam: '팀',
+    tagService: '서비스',
+    tagEnv: '환경',
+    totalLabel: (metric: string) => `총 ${metric}`,
+    attributed: '배분됨',
+    attributedFoot: (share: string) => `전체의 ${share}`,
+    unallocated: '미배분',
+    unallocatedNoTag: (share: string, tag: string) => `${share}가 ${tag} 태그 없음`,
+    unallocatedSpread: (owners: number) => `소유자 ${owners}곳에 분배됨`,
+    owners: '소유자',
+    ownersFoot: (tag: string) => `서로 다른 ${tag} 값`,
+    reconcile: (total: string) =>
+      `어떤 전략을 쓰든 배분됨 + 미배분은 항상 ${total}입니다 — 설계상 인보이스와 반드시 일치합니다.`,
+    caveatTitle: (tag: string) => `${tag} 태그 원본 값으로 묶고 있습니다.`,
+    caveatBody: (tag: string) =>
+      `${tag} 이름을 바꾸면 과거 수치도 같이 따라 움직입니다 — 조직 개편이 과거를 조용히 다시 쓰는 셈입니다. 조직 구조를 유효일자가 있는 별도 매핑으로 분리해야 해결되는데, 아직 구현하지 않았습니다(M7).`,
+    byTagTitle: (tag: string) => `${tag}별 비용`,
+    byTagSub: (metric: string, start: string, end: string) => `${metric}, ${start} ~ ${end}.`,
+    emptyBar: (tag: string) => `이 기간에 ${tag} 태그가 붙은 과금이 없습니다.`,
+    breakdownTitle: '세부 내역',
+    breakdownSub: '직접 귀속 비용과 배정된 공유 비용의 비교입니다.',
+    colOwner: '소유자',
+    colDirect: '직접',
+    colShared: '공유',
+    strategyUnallocated: '미배분 표시',
+    strategyUnallocatedDesc: '태그 없는 비용을 별도 항목으로 두고 어느 팀에도 귀속시키지 않습니다.',
+    strategyProportional: '비례 배분',
+    strategyProportionalDesc: '태그 없는 비용을 각 소유자의 직접 지출에 비례해 나눕니다.',
+    strategyEven: '균등 배분',
+    strategyEvenDesc: '태그 없는 비용을 규모와 무관하게 소유자 수로 균등하게 나눕니다.',
+  },
+
+  coverage: {
+    title: '태그 커버리지',
+    description:
+      '리소스 개수가 아니라 금액으로 측정한 커버리지입니다. $4짜리 태그 없는 Lambda 1,000개보다 $9,000짜리 태그 없는 데이터베이스 하나가 더 중요합니다 — 개수로 줄 세우면 가장 값싼 구석부터 청소하러 가게 됩니다.',
+    fullyTagged: '태그 완비',
+    targetFoot: (target: string, status: string) => `목표 ${target} 대비 · ${status}`,
+    targetMet: '달성',
+    targetShort: (gap: string) => `${gap} 부족`,
+    taggableCost: '태그 가능 비용',
+    taggableFoot: '리소스가 있는 사용 과금',
+    unattributable: '귀속 불가',
+    unattributableFoot: '필수 태그 중 최소 하나 누락',
+    requiredTags: '필수 태그',
+    tagCardTitle: (tag: string) => `${tag} 태그`,
+    tagCardSub: (amount: string, metric: string, tag: string) =>
+      `${metric} 중 ${amount}에 ${tag} 태그가 없습니다.`,
+    coveredFoot: (amount: string) => `${amount} 커버됨`,
+    meterLabel: (tag: string) => `${tag} 태그 커버리지`,
+    aboveTarget: (target: string) => `목표 ${target} 이상`,
+    belowTarget: (target: string) => `목표 ${target} 미만`,
+    worstTitle: '미비 상위 항목',
+    worstSub:
+      '귀속할 수 없는 비용 순으로 정렬했습니다. 이 목록 위쪽이 태깅 작업 한 시간의 효과가 가장 큰 지점입니다.',
+    worstEmpty: '이 기간의 태그 가능한 과금은 모두 필수 태그를 갖추고 있습니다.',
+    colResource: '리소스',
+    colAccount: '계정',
+    colService: '서비스',
+    colMissing: '누락',
+    colCost: '비용',
+    unnamed: '(이름 없음)',
+    resourceDetailUnavailable:
+      '이 기간은 리소스 단위 상세를 제공할 수 없습니다. Cost Explorer는 최근 14일만 반환합니다.',
+  },
+
+  budgets: {
+    title: '예산',
+    description: (month: string) =>
+      `${month} 월중 실적과 계획 대비, 그리고 월말까지의 단순 직선 전망입니다. 전망을 일부러 단순하게 뒀습니다 — 재무 담당자가 근거를 따질 수 있는 런레이트가, 아무도 검증할 수 없는 정교한 모델보다 낫습니다.`,
+    tracked: '추적 중인 예산',
+    alreadyOver: '이미 초과',
+    alreadyOverFoot: '실적이 한도를 넘음',
+    forecastBreach: '초과 전망',
+    forecastBreachFoot: '현재 런레이트 기준',
+    totalPlanned: '계획 총액',
+    totalPlannedFoot: '전체 범위 합계',
+    emptyTitle: '정의된 예산이 없습니다',
+    emptyBody: '예산은 프로바이더를 연결하면 함께 들어오고, M4 이후에는 여기서 직접 작성할 수 있습니다.',
+    scopeTeam: '팀',
+    scopeAccount: '계정',
+    ofPlanForecast: (share: string) => `계획 대비 ${share} 전망`,
+    ofLimit: (limit: string) => `/ ${limit}`,
+    meterLabel: (name: string) => `${name} 소진율`,
+    overAlready: '이미 예산 초과',
+    forecastOver: (amount: string) => `${amount} 초과 전망`,
+    forecastUnder: (amount: string) => `${amount} 여유 전망`,
+  },
+
+  anomalies: {
+    title: '이상 징후',
+    description:
+      '살펴볼 만한 비용 급증과, 기준선을 넘은 추정 지출입니다. 감지는 청구 내보내기가 아니라 실시간 API를 대상으로 돌립니다 — 내보내기는 약 3일 지연되는데, 폭주하는 작업이 실제로 돈을 태우기에 충분한 시간입니다.',
+    open: '진행 중 이상 징후',
+    estimatedImpact: '추정 영향',
+    estimatedImpactFoot: '기준선 초과 지출',
+    largest: '최대 단일 건',
+    medianLag: '감지 지연 중앙값',
+    medianLagValue: '1일',
+    medianLagFoot: '청구 내보내기는 약 3일',
+    emptyTitle: '감지된 이상 징후가 없습니다',
+    emptyBody: '전 기간 동안 지출이 기준선을 따라갔습니다.',
+    none: '이 기간에 감지된 이상 징후가 없습니다.',
+    impactHigh: '영향 큼',
+    impactMedium: '영향 중간',
+    impactLow: '영향 작음',
+    window: (start: string, end: string, detected: string, baseline: string) =>
+      `${start} → ${end} · ${detected} 감지 · 기준선 일 ${baseline}`,
+    investigate: '탐색에서 분석 →',
+  },
+
+  connections: {
+    title: '연결',
+    description: '이 대시보드가 읽는 클라우드 계정과, 각 계정에 허용된 권한입니다.',
+    accountsConnected: '연결된 계정',
+    runningOn: '실행 환경',
+    apiSpend: '이 인스턴스의 API 지출',
+    apiSpendFoot: (requests: number, ceiling: string) =>
+      `과금 요청 ${requests}건 · 상한 ${ceiling}`,
+    resourceHistory: '리소스 단위 이력',
+    resourceHistoryValue: '14일',
+    resourceHistoryFoot: 'Cost Explorer 한계',
+    connected: '연결됨',
+    unavailable: '사용 불가',
+    crossAccountRole: '교차 계정 역할',
+    hostIdentity: '호스트 신원',
+    checkActions: '다음 액션을 확인하세요:',
+    capabilitiesTitle: '이 배포가 할 수 있는 일',
+    capabilitiesSub: '백로그가 아니라 설계로 한정한 범위입니다.',
+    capabilityRead:
+      'Cost Explorer, Budgets, Cost Anomaly Detection 읽기. 그 외에는 아무것도 하지 않으며 쓰기 권한은 없습니다 — 공개된 IAM 정책에는 Get*, List*, Describe*, View* 액션만 있고, 그렇지 않게 되면 CI가 빌드를 실패시킵니다.',
+    capabilityCredentials: (source: string) =>
+      `자격증명을 보관하지 않습니다. 이 배포의 신원은 ${source}에서 오고, 각 멤버 계정은 ExternalId로 보호된 단기 STS 세션으로 접근합니다. 어느 호스트에도 AWS_ACCESS_KEY_ID 변수는 없습니다.`,
+    capabilityBudget:
+      '초과 지출을 거부합니다. Cost Explorer는 페이지 단위로 과금하므로 결과를 캐시하고, 인스턴스별 상한이 광범위한 쿼리의 무한 페이징을 막습니다.',
+    emptyTitle: '연결된 클라우드 계정이 없습니다',
+    emptyBody: (reason: string) =>
+      `생성된 FOCUS 데이터셋으로 동작 중입니다. ${reason} 시드 모드는 없어질 임시 상태가 아닙니다 — 기여자와 데모용 경로로 계속 유지되며, 덕분에 AWS 계정 없이도 개발하고 리뷰할 수 있습니다.`,
+    setupTitle: 'AWS 연결하기',
+    setupSub: '환경변수 두 개와 역할 하나.',
+    setupStep1:
+      '읽으려는 각 계정에 deploy/cloudformation/finops-readonly-role.yaml(또는 Terraform 모듈)을 배포합니다.',
+    setupStep2:
+      'Vercel에서는 OIDC 토큰이 assume할 수 있는 역할을 FINOPS_AWS_HUB_ROLE_ARN에 설정합니다. AWS에 직접 배포한 경우에는 비워두세요 — task·pod·인스턴스 역할이 이미 신원입니다.',
+    setupStep3:
+      'FINOPS_AWS_ACCOUNTS에 { id, name, roleArn, externalId } JSON 배열을 설정합니다. roleArn이 있는데 externalId가 없는 항목은 조용히 통과시키지 않고 시작 시점에 거부합니다.',
+    neverTitle: '절대 하지 않는 것',
+    neverSub: '영구 비목표입니다.',
+    never1: '어떤 종류의 쓰기 권한도 요청하지 않습니다.',
+    never2: '클라우드 리소스를 변경하지 않습니다. 권고는 제시하되, 실행은 사용자의 몫입니다.',
+    never3: '약정을 구매하거나 변경하지 않습니다.',
+  },
+
+  notices: {
+    seedTitle: '합성 데이터입니다.',
+    seedBody: (start: string, end: string, rows: string) =>
+      `여기 모든 수치는 ${start} ~ ${end} 구간의 생성된 FOCUS 1.2 데이터셋(과금 레코드 ${rows}건)에서 나온 것입니다. 연결된 클라우드 계정이 없습니다. AWS를 연결하면 실제 데이터로 바뀝니다.`,
+    exposureTitle: '이 배포는 접근 보호가 설정되어 있지 않습니다.',
+    exposureBody:
+      '접근할 수 있는 사람은 누구나 이 클라우드 청구서를 볼 수 있습니다. FINOPS_BASIC_AUTH_USER와 FINOPS_BASIC_AUTH_PASSWORD를 설정하면 내장 게이트가 켜지며 /api/mcp도 함께 보호합니다. 앞단에서 이미 인증을 처리하고 있다면 FINOPS_AUTH_MODE=external로 명시하세요.',
+    exposureAdvice: {
+      vercel:
+        'Vercel Authentication은 모든 플랜에서 프리뷰 배포를 보호하지만, Pro 미만에서는 프로덕션 도메인이 공개된 채로 남습니다.',
+      aws: '인터넷에 노출된 로드 밸런서 뒤에 있다면 리스너에 인증 액션을 추가하거나 내부 로드 밸런서로 옮기세요.',
+      container: '공개된 컨테이너 포트는 호스트로 라우팅 가능한 모든 곳에서 접근할 수 있습니다.',
+      local: '',
+    },
+  },
+}

@@ -1,4 +1,3 @@
-import { COST_METRICS } from '@finops/focus'
 import { BarList } from '@/components/chart/BarList'
 import { Legend } from '@/components/chart/Legend'
 import { StackedColumns } from '@/components/chart/StackedColumns'
@@ -8,7 +7,6 @@ import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
 import { StatTile } from '@/components/ui/StatTile'
 import { MAX_SERIES, OTHER_LABEL, buildColorScale, orderSeries } from '@/lib/colors'
-import { formatCurrency, formatCurrencyCompact, formatPercent } from '@/lib/format'
 import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
 import { previousRange } from '@/lib/ranges'
 import { getSource } from '@/lib/source'
@@ -23,7 +21,8 @@ export default async function OverviewPage({
   searchParams: Promise<SearchParams>
 }) {
   const context = await getPageContext(await searchParams)
-  const { range, grain, metric, currency, meta } = context
+  const { range, grain, metric, currency, meta, t, fmt } = context
+  const metricLabel = t.metrics[metric]
   const store = getSource()
   const prior = previousRange(range)
 
@@ -84,8 +83,8 @@ export default async function OverviewPage({
   return (
     <>
       <PageHead
-        title="Overview"
-        description={`Where the money went between ${range.start} and ${range.end}, measured as ${COST_METRICS[metric].label.toLowerCase()}.`}
+        title={t.overview.title}
+        description={t.overview.description(range.start, range.end, metricLabel)}
       />
 
       <FilterBar />
@@ -105,17 +104,21 @@ export default async function OverviewPage({
         }}
       >
         <div>
-          <p className="stat-label">Total {COST_METRICS[metric].label.toLowerCase()}</p>
-          <div className="hero-value">{formatCurrency(total, currency)}</div>
+          <p className="stat-label">{t.overview.heroLabel(metricLabel)}</p>
+          <div className="hero-value">{fmt.currency(total)}</div>
           <div className="stat-foot" style={{ marginTop: 10 }}>
             <span
               className={`delta ${delta > 0 ? 'delta-up' : delta < 0 ? 'delta-down' : 'delta-flat'}`}
             >
               <span aria-hidden>{delta > 0 ? '↑' : delta < 0 ? '↓' : '→'}</span>
-              {formatPercent(Math.abs(delta))}
+              {fmt.percent(Math.abs(delta))}
             </span>
             <span>
-              vs the previous {trend.rows.length} {grain === 'monthly' ? 'months' : 'days'}
+              {t.overview.versus(
+                grain === 'monthly'
+                  ? t.common.months(trend.rows.length)
+                  : t.common.days(trend.rows.length),
+              )}
             </span>
           </div>
         </div>
@@ -133,14 +136,14 @@ export default async function OverviewPage({
           }}
         >
           {[
-            { term: 'Billed', value: billedTotal, hint: 'on the invoice' },
-            { term: 'Effective', value: total, hint: 'amortized to workloads' },
-            { term: 'List', value: listTotal, hint: 'before discounts' },
+            { term: t.overview.lensBilled, value: billedTotal, hint: t.overview.lensBilledHint },
+            { term: t.overview.lensEffective, value: total, hint: t.overview.lensEffectiveHint },
+            { term: t.overview.lensList, value: listTotal, hint: t.overview.lensListHint },
           ].map((item) => (
             <div key={item.term}>
               <dt style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>{item.term}</dt>
               <dd style={{ margin: '3px 0 0', fontSize: 17, fontWeight: 600 }}>
-                {formatCurrencyCompact(item.value, currency)}
+                {fmt.compact(item.value)}
               </dd>
               <dd style={{ margin: '2px 0 0', fontSize: 11, color: 'var(--ink-muted)' }}>
                 {item.hint}
@@ -152,38 +155,34 @@ export default async function OverviewPage({
 
       <div className="grid grid-4" style={{ marginBottom: 16 }}>
         <StatTile
-          label={`${grain === 'monthly' ? 'Monthly' : 'Daily'} run rate`}
-          value={formatCurrency(dailyRunRate, currency)}
-          foot={<span>average over the period</span>}
+          label={grain === 'monthly' ? t.overview.runRateMonthly : t.overview.runRateDaily}
+          value={fmt.currency(dailyRunRate)}
+          foot={<span>{t.overview.runRateFoot}</span>}
         />
         <StatTile
-          label="Allocatable cost"
-          value={formatPercent(coverageRatio)}
+          label={t.overview.allocatable}
+          value={fmt.percent(coverageRatio)}
           foot={
             <span>
-              {formatCurrency(coverage.totalCost - coverage.fullyTaggedCost, currency)} unallocated
+              {t.overview.allocatableFoot(
+                fmt.currency(coverage.totalCost - coverage.fullyTaggedCost),
+              )}
             </span>
           }
         />
         <StatTile
-          label="Effective savings rate"
-          value={formatPercent(effectiveSavingsRate)}
-          foot={
-            <span>
-              {formatCurrency(listTotal - billedTotal, currency)} below list
-            </span>
-          }
+          label={t.overview.savingsRate}
+          value={fmt.percent(effectiveSavingsRate)}
+          foot={<span>{t.overview.savingsRateFoot(fmt.currency(listTotal - billedTotal))}</span>}
         />
         <StatTile
-          label="Anomalies detected"
-          value={String(anomaliesInRange.length)}
+          label={t.overview.anomaliesDetected}
+          value={fmt.count(anomaliesInRange.length)}
           foot={
             <span>
-              {formatCurrency(
-                anomaliesInRange.reduce((sum, a) => sum + a.impact, 0),
-                currency,
-              )}{' '}
-              estimated impact
+              {t.overview.anomaliesFoot(
+                fmt.currency(anomaliesInRange.reduce((sum, a) => sum + a.impact, 0)),
+              )}
             </span>
           }
         />
@@ -191,34 +190,30 @@ export default async function OverviewPage({
 
       <div className="grid" style={{ marginBottom: 16 }}>
         <Card
-          title={`${COST_METRICS[metric].label} trend`}
-          subtitle={
-            markers.length > 0
-              ? `Vertical rules mark the ${markers.length} detected anomal${markers.length === 1 ? 'y' : 'ies'}.`
-              : 'No anomalies detected in this period.'
-          }
+          title={t.overview.trendTitle(metricLabel)}
+          subtitle={markers.length > 0 ? t.overview.trendMarkers(markers.length) : t.anomalies.none}
         >
           <TrendChart
             points={trend.rows.map((r) => ({ period: r.period, value: r.cost }))}
             markers={markers}
             currency={currency}
             grain={grain}
-            label={COST_METRICS[metric].label}
+            label={metricLabel}
           />
           <TableView
-            data={trend.rows.map((r) => ({ period: r.period, values: { Total: r.cost } }))}
-            series={[{ key: 'Total', color: 'var(--series-1)' }]}
+            data={trend.rows.map((r) => ({ period: r.period, values: { [t.common.total]: r.cost } }))}
+            series={[{ key: t.common.total, color: 'var(--series-1)' }]}
             currency={currency}
             grain={grain}
-            caption={`${COST_METRICS[metric].label} by period`}
+            caption={t.overview.trendTitle(metricLabel)}
           />
         </Card>
       </div>
 
       <div className="grid grid-2">
         <Card
-          title="Composition by service"
-          subtitle={`Top ${MAX_SERIES} services; everything else is grouped as Other.`}
+          title={t.overview.compositionTitle}
+          subtitle={t.overview.compositionSub}
         >
           <StackedColumns
             data={composition}
@@ -232,30 +227,29 @@ export default async function OverviewPage({
             series={series}
             currency={currency}
             grain={grain}
-            caption="Cost by service and period"
+            caption={t.overview.compositionTitle}
           />
         </Card>
 
         <Card
-          title="Biggest movers"
-          subtitle={`Change against the preceding ${range.start > prior.start ? 'equal-length' : ''} period, ${prior.start} to ${prior.end}.`}
+          title={t.overview.moversTitle}
+          subtitle={t.overview.moversSub}
         >
           <BarList
             currency={currency}
             showShare={false}
-            emptyMessage="No service moved materially against the previous period."
+            emptyMessage={t.common.noData}
             items={movers.map((m) => ({
               key: m.key,
               label: m.key,
               value: m.change,
               // Diverging: a cost increase is the warm pole, a decrease the cool one.
               color: m.change > 0 ? 'var(--series-8)' : 'var(--series-1)',
-              note: m.change > 0 ? 'increase' : 'decrease',
+              note: m.change > 0 ? t.overview.moverUp : t.overview.moverDown,
             }))}
           />
           <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: '16px 0 0' }}>
-            Totals are {formatCurrencyCompact(priorTotal, currency)} previous versus{' '}
-            {formatCurrencyCompact(total, currency)} current.
+            {t.overview.moversTotals(fmt.compact(priorTotal), fmt.compact(total))}
           </p>
         </Card>
       </div>

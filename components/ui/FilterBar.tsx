@@ -2,7 +2,8 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useCallback, useTransition } from 'react'
-import { COST_METRICS, SELECTABLE_COST_METRICS } from '@finops/focus'
+import { SELECTABLE_COST_METRICS, type CostColumn } from '@finops/focus'
+import { useLocale } from '@/lib/i18n/client'
 import { RANGE_PRESETS } from '@/lib/ranges'
 
 export interface FilterOption {
@@ -16,6 +17,9 @@ export interface FilterOption {
  * Filters live in the URL rather than component state so a view is linkable —
  * "the thing I'm looking at" is the unit of collaboration in a cost review, and
  * a filter you cannot paste into Slack does not survive one.
+ *
+ * Language is deliberately *not* in the URL: a shared link should show the
+ * recipient the same numbers in their own language, not in the sender's.
  */
 export function FilterBar({
   showMetric = true,
@@ -33,6 +37,7 @@ export function FilterBar({
   const pathname = usePathname()
   const params = useSearchParams()
   const [isPending, startTransition] = useTransition()
+  const { t } = useLocale()
 
   const setParam = useCallback(
     (key: string, value: string) => {
@@ -45,17 +50,24 @@ export function FilterBar({
   )
 
   const range = params.get('range') ?? '30d'
-  const metric = params.get('metric') ?? 'EffectiveCost'
-  const activeMetric = COST_METRICS[metric as keyof typeof COST_METRICS] ?? COST_METRICS.EffectiveCost
+  const metric = (params.get('metric') ?? 'EffectiveCost') as CostColumn
+  const activeMetric = SELECTABLE_COST_METRICS.includes(metric) ? metric : 'EffectiveCost'
+
+  const metricDescriptions: Record<CostColumn, string> = {
+    EffectiveCost: t.metrics.effectiveDescription,
+    BilledCost: t.metrics.billedDescription,
+    ListCost: t.metrics.listDescription,
+    ContractedCost: t.metrics.contractedDescription,
+  }
 
   return (
     <div className="filter-bar" style={{ opacity: isPending ? 0.62 : 1 }}>
       <label className="control">
-        <span className="control-label">Period</span>
+        <span className="control-label">{t.filters.period}</span>
         <select value={range} onChange={(e) => setParam('range', e.target.value)}>
           {RANGE_PRESETS.map((preset) => (
             <option key={preset.id} value={preset.id}>
-              {preset.label}
+              {t.ranges[preset.id]}
             </option>
           ))}
         </select>
@@ -63,11 +75,11 @@ export function FilterBar({
 
       {showMetric ? (
         <label className="control">
-          <span className="control-label">Metric</span>
+          <span className="control-label">{t.filters.metric}</span>
           <select value={metric} onChange={(e) => setParam('metric', e.target.value)}>
             {SELECTABLE_COST_METRICS.map((column) => (
               <option key={column} value={column}>
-                {COST_METRICS[column].label}
+                {t.metrics[column]}
               </option>
             ))}
           </select>
@@ -101,7 +113,7 @@ export function FilterBar({
             textAlign: 'right',
           }}
         >
-          {activeMetric.description}
+          {metricDescriptions[activeMetric]}
         </p>
       ) : null}
     </div>

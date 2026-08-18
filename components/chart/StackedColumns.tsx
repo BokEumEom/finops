@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { formatCurrency, formatCurrencyCompact, formatPeriod, ticksFor } from '@/lib/format'
+import { ticksFor } from '@/lib/format'
+import { useFormatters } from '@/lib/i18n/client'
 import { useChartWidth } from './use-chart-width'
 import { ChartEmpty } from './TrendChart'
 import { DEFAULT_FRAME } from './types'
@@ -31,6 +32,7 @@ export function StackedColumns({
   grain: 'daily' | 'monthly'
   height?: number
 }) {
+  const fmt = useFormatters(currency)
   const [ref, width] = useChartWidth()
   const [hover, setHover] = useState<number | null>(null)
 
@@ -88,7 +90,7 @@ export function StackedColumns({
                 fill="var(--ink-muted)"
                 style={{ fontVariantNumeric: 'tabular-nums' }}
               >
-                {formatCurrencyCompact(tick, currency)}
+                {fmt.compact(tick)}
               </text>
             </g>
           ))}
@@ -138,7 +140,7 @@ export function StackedColumns({
               fontSize={11}
               fill="var(--ink-muted)"
             >
-              {formatPeriod(datum.period, grain)}
+              {fmt.period(datum.period, grain)}
             </text>
           ) : null,
         )}
@@ -164,7 +166,7 @@ export function StackedColumns({
             top: 4,
           }}
         >
-          <div className="chart-tooltip-head">{formatPeriod(active.period, grain)}</div>
+          <div className="chart-tooltip-head">{fmt.period(active.period, grain)}</div>
           {series
             .map((s) => ({ s, value: active.values[s.key] ?? 0 }))
             .filter(({ value }) => value > 0)
@@ -176,7 +178,7 @@ export function StackedColumns({
                   <span className="swatch" style={{ background: s.color }} aria-hidden />
                   {s.key}
                 </span>
-                <span>{formatCurrency(value, currency)}</span>
+                <span>{fmt.currency(value)}</span>
               </div>
             ))}
           <div
@@ -189,7 +191,7 @@ export function StackedColumns({
             }}
           >
             <span>Total</span>
-            <span>{formatCurrency(totals[hover] ?? 0, currency)}</span>
+            <span>{fmt.currency(totals[hover] ?? 0)}</span>
           </div>
         </div>
       ) : null}

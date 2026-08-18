@@ -14,8 +14,8 @@ import { detectHost, type HostInfo } from '@finops/core'
  * 3000 open. Production is a property of the process, not of one vendor.
  */
 export interface ExposureWarning {
-  readonly title: string
-  readonly detail: string
+  /** Which host, so the UI can give advice that matches the infrastructure. */
+  readonly platform: HostInfo['platform']
 }
 
 /**
@@ -65,31 +65,8 @@ export function checkExposure(options: ExposureOptions = {}): ExposureWarning | 
 
   if (readAuthMode(env) !== 'none') return null
 
-  return {
-    title: 'This deployment is not access-protected.',
-    detail:
-      `Anyone who can reach it can read this cloud bill. ${hostSpecificAdvice(host)} ` +
-      'Set FINOPS_BASIC_AUTH_USER and FINOPS_BASIC_AUTH_PASSWORD to turn on the built-in gate, ' +
-      'which covers /api/mcp as well. If something in front of this already authenticates ' +
-      'requests, record that with FINOPS_AUTH_MODE=external.',
-  }
-}
-
-function hostSpecificAdvice(host: HostInfo): string {
-  switch (host.platform) {
-    case 'vercel':
-      return (
-        'Vercel Authentication covers preview deployments on every plan but leaves the ' +
-        'production domain public below Pro.'
-      )
-    case 'aws':
-      return (
-        'If this sits behind an internet-facing load balancer, add an authentication ' +
-        'action to the listener or move it to an internal one.'
-      )
-    case 'container':
-      return 'A published container port is reachable by anything that can route to the host.'
-    case 'local':
-      return ''
-  }
+  // Returns the fact, not the sentence. Composing the message here would have
+  // meant a security warning that stayed English while the rest of the page
+  // spoke Korean — the one banner that most needs to be understood.
+  return { platform: host.platform }
 }

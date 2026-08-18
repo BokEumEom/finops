@@ -25,14 +25,16 @@ describe('checkExposure', () => {
     }
   })
 
-  it('gives advice that matches the host it is running on', () => {
-    expect(checkExposure({ env: { VERCEL: '1', VERCEL_ENV: 'production' } })?.detail).toContain(
-      'Pro',
-    )
+  it('reports the host so the UI can give advice that matches the infrastructure', () => {
+    expect(checkExposure({ env: { VERCEL: '1', VERCEL_ENV: 'production' } })?.platform).toBe('vercel')
     expect(
-      checkExposure({ env: { AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '/v2/x', NODE_ENV: 'production' } })
-        ?.detail,
-    ).toContain('load balancer')
+      checkExposure({
+        env: { AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '/v2/x', NODE_ENV: 'production' },
+      })?.platform,
+    ).toBe('aws')
+    expect(
+      checkExposure({ env: { FINOPS_CONTAINER: 'true', NODE_ENV: 'production' } })?.platform,
+    ).toBe('container')
   })
 
   it('stays quiet once the built-in gate is configured', () => {

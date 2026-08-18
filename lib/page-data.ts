@@ -1,6 +1,10 @@
 import 'server-only'
 import { DEFAULT_COST_METRIC, isCostColumn, type CostColumn, type DateRange, type Grain } from '@finops/focus'
 import type { SourceMeta } from '@finops/core'
+import { createFormatters, type Formatters } from './format'
+import type { Dictionary } from './i18n/dictionaries/en'
+import { getTranslation } from './i18n/server'
+import type { Locale } from './i18n/locales'
 import { getSource } from './source'
 import { findPreset, resolveRange } from './ranges'
 
@@ -11,6 +15,11 @@ export interface PageContext {
   readonly metric: CostColumn
   readonly rangeId: string
   readonly currency: string
+  /** Resolved once per request, so no page has to negotiate language itself. */
+  readonly locale: Locale
+  readonly t: Dictionary
+  /** Bound to this request's language and the dataset currency. */
+  readonly fmt: Formatters
 }
 
 export type SearchParams = Record<string, string | string[] | undefined>
@@ -28,7 +37,7 @@ function first(params: SearchParams, key: string): string | undefined {
  * days that have no charges yet and understate every total.
  */
 export async function getPageContext(searchParams: SearchParams): Promise<PageContext> {
-  const meta = await getSource().getMeta()
+  const [meta, translation] = await Promise.all([getSource().getMeta(), getTranslation()])
   const preset = findPreset(first(searchParams, 'range'))
 
   const requested = first(searchParams, 'metric')
@@ -42,6 +51,9 @@ export async function getPageContext(searchParams: SearchParams): Promise<PageCo
     metric,
     rangeId: preset.id,
     currency: meta.currency,
+    locale: translation.locale,
+    t: translation.t,
+    fmt: createFormatters(translation.locale, meta.currency),
   }
 }
 

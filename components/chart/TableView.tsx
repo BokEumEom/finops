@@ -1,4 +1,6 @@
-import { formatCurrency, formatPeriod } from '@/lib/format'
+'use client'
+
+import { useFormatters } from '@/lib/i18n/client'
 import type { SeriesDef, StackDatum } from './types'
 
 /**
@@ -22,6 +24,7 @@ export function TableView({
   grain: 'daily' | 'monthly'
   caption: string
 }) {
+  const fmt = useFormatters(currency)
   if (data.length === 0) return null
 
   return (
@@ -48,14 +51,14 @@ export function TableView({
               const total = series.reduce((sum, s) => sum + (row.values[s.key] ?? 0), 0)
               return (
                 <tr key={row.period}>
-                  <td className="name">{formatPeriod(row.period, grain)}</td>
+                  <td className="name">{fmt.period(row.period, grain)}</td>
                   {series.map((s) => (
                     <td key={s.key} className="num">
-                      {formatCurrency(row.values[s.key] ?? 0, currency)}
+                      {fmt.currency(row.values[s.key] ?? 0)}
                     </td>
                   ))}
                   <td className="num" style={{ fontWeight: 600 }}>
-                    {formatCurrency(total, currency)}
+                    {fmt.currency(total)}
                   </td>
                 </tr>
               )

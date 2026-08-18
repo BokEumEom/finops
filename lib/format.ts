@@ -1,17 +1,46 @@
-const WHOLE = new Map<string, Intl.NumberFormat>()
-const CENTS = new Map<string, Intl.NumberFormat>()
-const COMPACT = new Map<string, Intl.NumberFormat>()
+import { DEFAULT_LOCALE, bcp47, type Locale } from './i18n/locales'
+
+/**
+ * Every number a reader sees, formatted for their language.
+ *
+ * Two details that are not obvious and both came from looking at real output:
+ *
+ * **`currencyDisplay: 'narrowSymbol'`.** Korean CLDR renders USD as `US$7,141`.
+ * That is correct and it is noise on a screen where every figure is the same
+ * currency — and it is not what Korean cloud cost reports actually write. Narrow
+ * symbol gives `$7,141` in both languages.
+ *
+ * **Compact notation is genuinely different, not just translated.** English
+ * steps in thousands (`$37.5K`); Korean steps in 만 = 10⁴ (`$3.8만`). Forcing
+ * English magnitudes on a Korean axis would be the kind of localization that
+ * technically happened.
+ */
+
+type Cache = Map<string, Intl.NumberFormat>
+
+const WHOLE: Cache = new Map()
+const CENTS: Cache = new Map()
+const COMPACT: Cache = new Map()
 
 function formatter(
-  cache: Map<string, Intl.NumberFormat>,
+  cache: Cache,
+  locale: Locale,
   currency: string,
   options: Intl.NumberFormatOptions,
-) {
-  const cached = cache.get(currency)
+): Intl.NumberFormat {
+  // Locale is part of the key: caching on currency alone returned an English
+  // formatter to a Korean reader, whichever language rendered first.
+  const key = `${locale}|${currency}`
+  const cached = cache.get(key)
   if (cached) return cached
 
-  const created = new Intl.NumberFormat('en-US', { style: 'currency', currency, ...options })
-  cache.set(currency, created)
+  const created = new Intl.NumberFormat(bcp47(locale), {
+    style: 'currency',
+    currency,
+    currencyDisplay: 'narrowSymbol',
+    ...options,
+  })
+  cache.set(key, created)
   return created
 }
 
@@ -29,17 +58,24 @@ function denormalize(value: number, epsilon: number): number {
   return Math.abs(value) < epsilon ? 0 : value
 }
 
-export function formatCurrency(value: number, currency = 'USD'): string {
+export function formatCurrency(value: number, currency = 'USD', locale: Locale = DEFAULT_LOCALE): string {
   const amount = denormalize(value, 0.005)
 
   return Math.abs(amount) < CENTS_THRESHOLD && amount !== 0
-    ? formatter(CENTS, currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)
-    : formatter(WHOLE, currency, { maximumFractionDigits: 0 }).format(amount)
+    ? formatter(CENTS, locale, currency, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(amount)
+    : formatter(WHOLE, locale, currency, { maximumFractionDigits: 0 }).format(amount)
 }
 
-/** `$4.2M` — for axis ticks and dense tables where the full figure would not fit. */
-export function formatCurrencyCompact(value: number, currency = 'USD'): string {
-  return formatter(COMPACT, currency, {
+/** `$4.2M` / `$420만` — axis ticks and dense tables where the full figure will not fit. */
+export function formatCurrencyCompact(
+  value: number,
+  currency = 'USD',
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  return formatter(COMPACT, locale, currency, {
     notation: 'compact',
     maximumFractionDigits: 1,
   }).format(denormalize(value, 0.005))
@@ -54,17 +90,21 @@ export function formatSignedPercent(ratio: number, digits = 1): string {
   return `${value > 0 ? '+' : ''}${(value * 100).toFixed(digits)}%`
 }
 
-/** `Jul 14` — axis and table dates. Parsed as UTC so the label never shifts by a day. */
-export function formatDay(iso: string): string {
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', {
+export function formatCount(value: number, locale: Locale = DEFAULT_LOCALE): string {
+  return new Intl.NumberFormat(bcp47(locale)).format(value)
+}
+
+/** `Jul 14` / `7월 14일` — axis and table dates. Parsed as UTC so the label never shifts a day. */
+export function formatDay(iso: string, locale: Locale = DEFAULT_LOCALE): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString(bcp47(locale), {
     month: 'short',
     day: 'numeric',
     timeZone: 'UTC',
   })
 }
 
-export function formatDayLong(iso: string): string {
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', {
+export function formatDayLong(iso: string, locale: Locale = DEFAULT_LOCALE): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString(bcp47(locale), {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -73,16 +113,20 @@ export function formatDayLong(iso: string): string {
 }
 
 /** Accepts `YYYY-MM` or `YYYY-MM-DD`. */
-export function formatMonth(iso: string): string {
-  return new Date(`${iso.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-US', {
+export function formatMonth(iso: string, locale: Locale = DEFAULT_LOCALE): string {
+  return new Date(`${iso.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString(bcp47(locale), {
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',
   })
 }
 
-export function formatPeriod(iso: string, grain: 'daily' | 'monthly'): string {
-  return grain === 'monthly' ? formatMonth(iso) : formatDay(iso)
+export function formatPeriod(
+  iso: string,
+  grain: 'daily' | 'monthly',
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  return grain === 'monthly' ? formatMonth(iso, locale) : formatDay(iso, locale)
 }
 
 /** Round axis ticks to human numbers: 1, 2, 2.5, 5 × a power of ten. */
@@ -97,4 +141,43 @@ export function niceCeiling(value: number): number {
 export function ticksFor(max: number, count = 4): number[] {
   const top = niceCeiling(max)
   return Array.from({ length: count + 1 }, (_, i) => (top / count) * i)
+}
+
+/**
+ * Locale- and currency-bound formatters.
+ *
+ * Threading `locale` through every call site would have added an argument to a
+ * few hundred calls and left one behind sooner or later — a single English
+ * figure in a Korean table, which nobody would report as a bug. Binding once per
+ * request makes the call sites *shorter* than before, and makes forgetting
+ * impossible rather than merely unlikely.
+ */
+export interface Formatters {
+  readonly locale: Locale
+  readonly currencyCode: string
+  currency(value: number): string
+  compact(value: number): string
+  percent(ratio: number, digits?: number): string
+  signedPercent(ratio: number, digits?: number): string
+  count(value: number): string
+  day(iso: string): string
+  dayLong(iso: string): string
+  month(iso: string): string
+  period(iso: string, grain: 'daily' | 'monthly'): string
+}
+
+export function createFormatters(locale: Locale, currencyCode = 'USD'): Formatters {
+  return {
+    locale,
+    currencyCode,
+    currency: (value) => formatCurrency(value, currencyCode, locale),
+    compact: (value) => formatCurrencyCompact(value, currencyCode, locale),
+    percent: (ratio, digits) => formatPercent(ratio, digits),
+    signedPercent: (ratio, digits) => formatSignedPercent(ratio, digits),
+    count: (value) => formatCount(value, locale),
+    day: (iso) => formatDay(iso, locale),
+    dayLong: (iso) => formatDayLong(iso, locale),
+    month: (iso) => formatMonth(iso, locale),
+    period: (iso, grain) => formatPeriod(iso, grain, locale),
+  }
 }

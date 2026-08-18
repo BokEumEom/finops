@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { Card, PageHead } from '@/components/ui/Card'
 import { StatTile } from '@/components/ui/StatTile'
 import { STATUS_COLORS } from '@/lib/colors'
-import { formatCurrency, formatDayLong } from '@/lib/format'
+import { createFormatters } from '@/lib/format'
+import { getTranslation } from '@/lib/i18n/server'
 import { getSource } from '@/lib/source'
 
 /**
@@ -27,40 +28,44 @@ function severityOf(impact: number): keyof typeof STATUS_COLORS {
 
 export default async function AnomaliesPage() {
   const store = getSource()
-  const [anomalies, meta] = await Promise.all([store.listAnomalies(), store.getMeta()])
-  const currency = meta.currency
+  const [anomalies, meta, { locale, t }] = await Promise.all([
+    store.listAnomalies(),
+    store.getMeta(),
+    getTranslation(),
+  ])
+  const fmt = createFormatters(locale, meta.currency)
   const totalImpact = anomalies.reduce((sum, a) => sum + a.impact, 0)
 
   return (
     <>
       <PageHead
-        title="Anomalies"
-        description="Cost spikes worth a look, with the estimated spend above baseline. Detection runs against the live API rather than the billing export — the export lags roughly three days, which is long enough for a runaway job to cost real money before it appears."
+        title={t.anomalies.title}
+        description={t.anomalies.description}
       />
 
       <div className="grid grid-4" style={{ margin: '20px 0 16px' }}>
-        <StatTile label="Open anomalies" value={String(anomalies.length)} />
+        <StatTile label={t.anomalies.open} value={fmt.count(anomalies.length)} />
         <StatTile
-          label="Estimated impact"
-          value={formatCurrency(totalImpact, currency)}
-          foot={<span>spend above baseline</span>}
+          label={t.anomalies.estimatedImpact}
+          value={fmt.currency(totalImpact)}
+          foot={<span>{t.anomalies.estimatedImpactFoot}</span>}
         />
         <StatTile
-          label="Largest single event"
-          value={formatCurrency(Math.max(0, ...anomalies.map((a) => a.impact)), currency)}
+          label={t.anomalies.largest}
+          value={fmt.currency(Math.max(0, ...anomalies.map((a) => a.impact)))}
           foot={<span>{anomalies[0]?.serviceName ?? '—'}</span>}
         />
         <StatTile
-          label="Median detection lag"
-          value="1 day"
-          foot={<span>vs ~3 days for the billing export</span>}
+          label={t.anomalies.medianLag}
+          value={t.anomalies.medianLagValue}
+          foot={<span>{t.anomalies.medianLagFoot}</span>}
         />
       </div>
 
       {anomalies.length === 0 ? (
         <div className="empty">
-          <h3>No anomalies detected</h3>
-          <p>Spending has tracked its baseline across the whole period.</p>
+          <h3>{t.anomalies.emptyTitle}</h3>
+          <p>{t.anomalies.emptyBody}</p>
         </div>
       ) : (
         <div className="grid" style={{ gap: 12 }}>
@@ -88,10 +93,10 @@ export default async function AnomaliesPage() {
                           aria-hidden
                         />
                         {severity === 'critical'
-                          ? 'High impact'
+                          ? t.anomalies.impactHigh
                           : severity === 'serious'
-                            ? 'Medium impact'
-                            : 'Low impact'}
+                            ? t.anomalies.impactMedium
+                            : t.anomalies.impactLow}
                       </span>
                       <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
                         {anomaly.accountName}
@@ -104,18 +109,21 @@ export default async function AnomaliesPage() {
                       {anomaly.cause}
                     </p>
                     <p style={{ margin: '9px 0 0', fontSize: 12, color: 'var(--ink-muted)' }}>
-                      {formatDayLong(anomaly.startDate)} → {formatDayLong(anomaly.endDate)} ·
-                      detected {formatDayLong(anomaly.detectedOn)} · baseline{' '}
-                      {formatCurrency(anomaly.baseline, currency)}/day
+                      {t.anomalies.window(
+                        fmt.dayLong(anomaly.startDate),
+                        fmt.dayLong(anomaly.endDate),
+                        fmt.dayLong(anomaly.detectedOn),
+                        fmt.currency(anomaly.baseline),
+                      )}
                     </p>
                   </div>
 
                   <div style={{ textAlign: 'right', flex: 'none' }}>
                     <p className="stat-label" style={{ marginBottom: 3 }}>
-                      Estimated impact
+                      {t.anomalies.estimatedImpact}
                     </p>
                     <div style={{ fontSize: 24, fontWeight: 640, letterSpacing: '-0.02em' }}>
-                      {formatCurrency(anomaly.impact, currency)}
+                      {fmt.currency(anomaly.impact)}
                     </div>
                     <Link
                       href={{
@@ -125,7 +133,7 @@ export default async function AnomaliesPage() {
                       className="control"
                       style={{ marginTop: 10, display: 'inline-flex' }}
                     >
-                      Investigate in Explorer →
+                      {t.anomalies.investigate}
                     </Link>
                   </div>
                 </div>

@@ -1,0 +1,345 @@
+/**
+ * The English dictionary, and the shape every other language must match.
+ *
+ * `Dictionary` is derived from this object, so a translation missing a key is a
+ * type error rather than a silent fall-back to English. That matters more here
+ * than in most products: a half-translated cost figure is not a cosmetic defect,
+ * it is a number somebody misreads in a budget review.
+ *
+ * Interpolation is a function per string rather than `{placeholder}` templating.
+ * It costs a few characters and buys the compiler checking that every caller
+ * passes the values the sentence needs, in the right types.
+ */
+export const en = {
+  locale: {
+    label: 'Language',
+    switchTo: (language: string) => `Switch to ${language}`,
+  },
+
+  nav: {
+    brand: 'FinOps',
+    analyse: 'Analyse',
+    govern: 'Govern',
+    configure: 'Configure',
+    overview: 'Overview',
+    explorer: 'Explorer',
+    allocation: 'Allocation',
+    coverage: 'Tag coverage',
+    budgets: 'Budgets',
+    anomalies: 'Anomalies',
+    connections: 'Connections',
+    appearance: 'Appearance',
+    themeLight: 'Light',
+    themeDark: 'Dark',
+    themeAuto: 'Auto',
+    themeGroup: 'Colour theme',
+    main: 'Main',
+  },
+
+  filters: {
+    period: 'Period',
+    metric: 'Metric',
+    groupBy: 'Group by',
+    dimension: 'Dimension',
+    tag: 'Tag',
+    strategy: 'Shared cost',
+  },
+
+  ranges: {
+    '7d': 'Last 7 days',
+    '30d': 'Last 30 days',
+    '90d': 'Last 90 days',
+    '6m': 'Last 6 months',
+    '12m': 'Last 12 months',
+  },
+
+  metrics: {
+    EffectiveCost: 'Effective cost',
+    BilledCost: 'Billed cost',
+    ListCost: 'List cost',
+    ContractedCost: 'Contracted cost',
+    effectiveDescription:
+      'Commitment discounts amortized onto the workloads that used them. Use this for allocation and showback.',
+    billedDescription: 'What lands on the invoice for this period. Use this to reconcile with finance.',
+    listDescription: 'Public rates before any discount. Use this to measure how much discounting earns.',
+    contractedDescription: 'Negotiated rates before commitment discounts are applied.',
+  },
+
+  columns: {
+    BillingAccountId: 'Billing account ID',
+    BillingAccountName: 'Billing account',
+    SubAccountId: 'Account ID',
+    SubAccountName: 'Account',
+    ServiceName: 'Service',
+    ServiceCategory: 'Service category',
+    RegionId: 'Region ID',
+    RegionName: 'Region',
+    ResourceId: 'Resource ID',
+    ResourceName: 'Resource',
+    ResourceType: 'Resource type',
+    ChargeCategory: 'Charge category',
+    ChargeDescription: 'Charge description',
+    CommitmentDiscountType: 'Commitment type',
+    CommitmentDiscountStatus: 'Commitment status',
+    PricingUnit: 'Pricing unit',
+    SkuId: 'SKU',
+    ProviderName: 'Provider',
+    PublisherName: 'Publisher',
+    InvoiceIssuerName: 'Invoice issuer',
+    BilledCost: 'Billed cost',
+    EffectiveCost: 'Effective cost',
+    ListCost: 'List cost',
+    ContractedCost: 'Contracted cost',
+  },
+
+  common: {
+    other: 'Other',
+    untagged: 'Untagged',
+    total: 'Total',
+    none: '(none)',
+    tableView: 'Table view',
+    period: 'Period',
+    value: 'Value',
+    share: 'Share',
+    change: 'Change',
+    noData: 'No data for this period.',
+    days: (n: number) => `${n} days`,
+    months: (n: number) => `${n} months`,
+  },
+
+  overview: {
+    title: 'Overview',
+    description: (start: string, end: string, metric: string) =>
+      `Where the money went between ${start} and ${end}, measured as ${metric}.`,
+    heroLabel: (metric: string) => `Total ${metric}`,
+    // Takes the already-formatted unit ("30 days"), not the raw count as well.
+    // It took both and rendered "vs the previous 30 30 days".
+    versus: (unit: string) => `vs the previous ${unit}`,
+    lensBilled: 'Billed',
+    lensEffective: 'Effective',
+    lensList: 'List',
+    lensBilledHint: 'on the invoice',
+    lensEffectiveHint: 'amortized to workloads',
+    lensListHint: 'before discounts',
+    runRateDaily: 'Daily run rate',
+    runRateMonthly: 'Monthly run rate',
+    runRateFoot: 'average over the period',
+    allocatable: 'Allocatable cost',
+    allocatableFoot: (amount: string) => `${amount} unallocated`,
+    savingsRate: 'Effective savings rate',
+    savingsRateFoot: (amount: string) => `${amount} below list`,
+    anomaliesDetected: 'Anomalies detected',
+    anomaliesFoot: (amount: string) => `${amount} estimated impact`,
+    trendTitle: (metric: string) => `${metric} trend`,
+    trendMarkers: (n: number) =>
+      `Vertical rules mark the ${n} detected ${n === 1 ? 'anomaly' : 'anomalies'}.`,
+    compositionTitle: 'Composition by service',
+    compositionSub: 'Stacked to the period total. Smaller services fold into Other.',
+    moversTitle: 'Biggest movers',
+    moversSub: 'Change against the previous period of equal length.',
+    moverUp: 'increase',
+    moverDown: 'decrease',
+    moversTotals: (previous: string, current: string) =>
+      `${previous} previously versus ${current} now.`,
+  },
+
+  explorer: {
+    title: 'Explorer',
+    description:
+      'Pivot spend across any FOCUS dimension. The same query shape backs the MCP tools, so an agent can ask exactly what you can.',
+    groupBy: 'Group by',
+    resultsTitle: (metric: string, dimension: string) => `${metric} by ${dimension}`,
+    resultsSub: (start: string, end: string, topN: number) =>
+      `${start} to ${end} · top ${topN} shown, remainder grouped as Other.`,
+    partialBuckets: ' The first and last buckets are partial months.',
+    rankedTitle: 'Ranked totals',
+    rankedSub: (total: string) => `Sums to ${total} across the period.`,
+    averageDaily: 'Daily average',
+    averageMonthly: 'Monthly average',
+  },
+
+  allocation: {
+    title: 'Allocation',
+    description:
+      'Showback grouped directly on the tag value. Untagged cost is shown, never quietly spread — the gap is the tagging backlog, and hiding it removes the only reason anyone would close it.',
+    allocateBy: 'Allocate by',
+    sharedCost: 'Shared cost',
+    tagTeam: 'Team',
+    tagService: 'Service',
+    tagEnv: 'Environment',
+    totalLabel: (metric: string) => `Total ${metric}`,
+    attributed: 'Attributed',
+    attributedFoot: (share: string) => `${share} of the total`,
+    unallocated: 'Unallocated',
+    unallocatedNoTag: (share: string, tag: string) => `${share} carries no ${tag} tag`,
+    unallocatedSpread: (owners: number) => `spread across ${owners} owners`,
+    owners: 'Owners',
+    ownersFoot: (tag: string) => `distinct ${tag} values`,
+    reconcile: (total: string) =>
+      `Whatever the strategy, attributed plus unallocated always equals ${total} — the numbers reconcile to the invoice by construction.`,
+    caveatTitle: (tag: string) => `Grouping is on the raw ${tag} tag.`,
+    caveatBody: (tag: string) =>
+      `If a ${tag} is renamed, historical figures here move with it — a reorg silently rewrites the past. Keeping organizational structure in a separate, effective-dated mapping is what fixes that, and it is not built yet (M7).`,
+    byTagTitle: (tag: string) => `Cost by ${tag}`,
+    byTagSub: (metric: string, start: string, end: string) => `${metric}, ${start} to ${end}.`,
+    emptyBar: (tag: string) => `No charge in this period carries a ${tag} tag.`,
+    breakdownTitle: 'Breakdown',
+    breakdownSub: 'Direct attribution versus assigned shared cost.',
+    colOwner: 'Owner',
+    colDirect: 'Direct',
+    colShared: 'Shared',
+    strategyUnallocated: 'Show unallocated',
+    strategyUnallocatedDesc: 'Untagged cost stays in its own line and is never attributed to a team.',
+    strategyProportional: 'Spread proportionally',
+    strategyProportionalDesc: 'Untagged cost is distributed in proportion to each owner’s direct spend.',
+    strategyEven: 'Spread evenly',
+    strategyEvenDesc: 'Untagged cost is split equally between owners, regardless of size.',
+  },
+
+  coverage: {
+    title: 'Tag coverage',
+    description:
+      'Coverage measured in money, not in resource count. A thousand untagged Lambda functions costing $4 matter less than one untagged database costing $9,000 — ranking by count sends teams to clean the cheapest corner of the estate first.',
+    fullyTagged: 'Fully tagged',
+    targetFoot: (target: string, status: string) => `against a ${target} target · ${status}`,
+    targetMet: 'met',
+    targetShort: (gap: string) => `${gap} short`,
+    taggableCost: 'Taggable cost',
+    taggableFoot: 'usage charges with a resource',
+    unattributable: 'Unattributable',
+    unattributableFoot: 'missing at least one required tag',
+    requiredTags: 'Required tags',
+    tagCardTitle: (tag: string) => `${tag} tag`,
+    tagCardSub: (amount: string, metric: string, tag: string) =>
+      `${amount} of ${metric} carries no ${tag}.`,
+    coveredFoot: (amount: string) => `${amount} covered`,
+    meterLabel: (tag: string) => `${tag} tag coverage`,
+    aboveTarget: (target: string) => `Above the ${target} target`,
+    belowTarget: (target: string) => `Below the ${target} target`,
+    worstTitle: 'Worst offenders',
+    worstSub:
+      'Ranked by the cost you cannot attribute, so the top of this list is where an hour of tagging work pays the most.',
+    worstEmpty: 'Every taggable charge in this period carries all required tags.',
+    colResource: 'Resource',
+    colAccount: 'Account',
+    colService: 'Service',
+    colMissing: 'Missing',
+    colCost: 'Cost',
+    unnamed: '(unnamed)',
+    resourceDetailUnavailable:
+      'Resource-level detail is unavailable for this range. Cost Explorer only returns it for the last 14 days.',
+  },
+
+  budgets: {
+    title: 'Budgets',
+    description: (month: string) =>
+      `Month-to-date actuals against plan for ${month}, with a straight-line projection to month end. The projection is deliberately naive — a run-rate is something a finance partner can argue with, which is worth more than an accurate model nobody can interrogate.`,
+    tracked: 'Budgets tracked',
+    alreadyOver: 'Already over',
+    alreadyOverFoot: 'actual exceeds the limit',
+    forecastBreach: 'Forecast to breach',
+    forecastBreachFoot: 'on current run rate',
+    totalPlanned: 'Total planned',
+    totalPlannedFoot: 'across all scopes',
+    emptyTitle: 'No budgets defined',
+    emptyBody: 'Budgets arrive with a provider connection, or can be authored here once M4 lands.',
+    scopeTeam: 'Team',
+    scopeAccount: 'Account',
+    ofPlanForecast: (share: string) => `${share} of plan forecast`,
+    ofLimit: (limit: string) => `of ${limit}`,
+    meterLabel: (name: string) => `${name} utilization`,
+    overAlready: 'Over budget already',
+    forecastOver: (amount: string) => `Forecast ${amount} over`,
+    forecastUnder: (amount: string) => `Forecast ${amount} under`,
+  },
+
+  anomalies: {
+    title: 'Anomalies',
+    description:
+      'Cost spikes worth a look, with the estimated spend above baseline. Detection runs against the live API rather than the billing export — the export lags roughly three days, which is long enough for a runaway job to cost real money before it appears.',
+    open: 'Open anomalies',
+    estimatedImpact: 'Estimated impact',
+    estimatedImpactFoot: 'spend above baseline',
+    largest: 'Largest single event',
+    medianLag: 'Median detection lag',
+    medianLagValue: '1 day',
+    medianLagFoot: 'vs ~3 days for the billing export',
+    emptyTitle: 'No anomalies detected',
+    emptyBody: 'Spending has tracked its baseline across the whole period.',
+    none: 'No anomalies detected in this period.',
+    impactHigh: 'High impact',
+    impactMedium: 'Medium impact',
+    impactLow: 'Low impact',
+    window: (start: string, end: string, detected: string, baseline: string) =>
+      `${start} → ${end} · detected ${detected} · baseline ${baseline}/day`,
+    investigate: 'Investigate in Explorer →',
+  },
+
+  connections: {
+    title: 'Connections',
+    description: 'Cloud accounts this dashboard reads from, and what each one is permitted to do.',
+    accountsConnected: 'Accounts connected',
+    runningOn: 'Running on',
+    apiSpend: 'API spend this instance',
+    apiSpendFoot: (requests: number, ceiling: string) =>
+      `${requests} billable requests · ceiling ${ceiling}`,
+    resourceHistory: 'Resource-level history',
+    resourceHistoryValue: '14 days',
+    resourceHistoryFoot: 'Cost Explorer limit',
+    connected: 'Connected',
+    unavailable: 'Unavailable',
+    crossAccountRole: 'cross-account role',
+    hostIdentity: 'host identity',
+    checkActions: 'Check these actions:',
+    capabilitiesTitle: 'What this deployment can do',
+    capabilitiesSub: 'Bounded by design, not by backlog.',
+    capabilityRead:
+      'Read Cost Explorer, Budgets, and Cost Anomaly Detection. Nothing else, and nothing writable — the published IAM policy contains only Get*, List*, Describe* and View* actions, and CI fails the build if that stops being true.',
+    capabilityCredentials: (source: string) =>
+      `Hold no credential. This deployment's identity comes from ${source}, and each member account is reached by a short-lived STS session guarded with an ExternalId. There is no AWS_ACCESS_KEY_ID variable on any host.`,
+    capabilityBudget:
+      'Refuse to overspend. Cost Explorer bills per paginated request, so results are cached and a per-instance ceiling stops a wide query from paging indefinitely.',
+    emptyTitle: 'No cloud account is connected',
+    emptyBody: (reason: string) =>
+      `Running on the generated FOCUS dataset. ${reason} Seed mode is not a placeholder that goes away — it stays the contributor and demo path, so the project can be developed and reviewed without anyone needing an AWS account.`,
+    setupTitle: 'Connecting AWS',
+    setupSub: 'Two environment variables and a role.',
+    setupStep1:
+      'Deploy deploy/cloudformation/finops-readonly-role.yaml (or the Terraform module) into each account you want to read.',
+    setupStep2:
+      'On Vercel, set FINOPS_AWS_HUB_ROLE_ARN to the role your OIDC token is trusted to assume. Self-hosted on AWS, leave it unset — the task, pod, or instance role already is the identity.',
+    setupStep3:
+      'Set FINOPS_AWS_ACCOUNTS to a JSON array of { id, name, roleArn, externalId }. An entry with a roleArn and no externalId is rejected at startup rather than silently accepted.',
+    neverTitle: 'What it will never do',
+    neverSub: 'Permanent non-goals.',
+    never1: 'Request a write permission of any kind.',
+    never2: 'Modify a cloud resource. Recommendations are surfaced; acting stays with you.',
+    never3: 'Purchase or modify a commitment.',
+  },
+
+  notices: {
+    seedTitle: 'Synthetic data.',
+    seedBody: (start: string, end: string, rows: string) =>
+      `Every figure here comes from a generated FOCUS 1.2 dataset covering ${start} to ${end} (${rows} charge records) — no cloud account is connected. Connect AWS to replace it.`,
+    exposureTitle: 'This deployment is not access-protected.',
+    exposureBody:
+      'Anyone who can reach it can read this cloud bill. Set FINOPS_BASIC_AUTH_USER and FINOPS_BASIC_AUTH_PASSWORD to turn on the built-in gate, which covers /api/mcp as well. If something in front of this already authenticates requests, record that with FINOPS_AUTH_MODE=external.',
+    exposureAdvice: {
+      vercel:
+        'Vercel Authentication covers preview deployments on every plan but leaves the production domain public below Pro.',
+      aws: 'If this sits behind an internet-facing load balancer, add an authentication action to the listener or move it to an internal one.',
+      container: 'A published container port is reachable by anything that can route to the host.',
+      local: '',
+    },
+  },
+}
+
+/**
+ * Deliberately not `as const`.
+ *
+ * With it, every value would be a string *literal* type and a translation would
+ * have to repeat the English text verbatim to typecheck — the opposite of the
+ * point. Widened, this is the shape: same keys, same function signatures, any
+ * string.
+ */
+export type Dictionary = typeof en

@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { formatCurrency, formatCurrencyCompact, formatPeriod, ticksFor } from '@/lib/format'
+import { ticksFor } from '@/lib/format'
+import { useFormatters } from '@/lib/i18n/client'
 import { useChartWidth } from './use-chart-width'
 import { DEFAULT_FRAME } from './types'
 import type { ChartMarker, PointDatum } from './types'
@@ -31,6 +32,7 @@ export function TrendChart({
   label: string
   height?: number
 }) {
+  const fmt = useFormatters(currency)
   const [ref, width] = useChartWidth()
   const [hover, setHover] = useState<number | null>(null)
 
@@ -93,7 +95,7 @@ export function TrendChart({
                 fill="var(--ink-muted)"
                 style={{ fontVariantNumeric: 'tabular-nums' }}
               >
-                {formatCurrencyCompact(tick, currency)}
+                {fmt.compact(tick)}
               </text>
             </g>
           ))}
@@ -146,7 +148,7 @@ export function TrendChart({
               fontSize={11}
               fill="var(--ink-muted)"
             >
-              {formatPeriod(p.period, grain)}
+              {fmt.period(p.period, grain)}
             </text>
           ) : null,
         )}
@@ -194,13 +196,13 @@ export function TrendChart({
             top: 4,
           }}
         >
-          <div className="chart-tooltip-head">{formatPeriod(active.period, grain)}</div>
+          <div className="chart-tooltip-head">{fmt.period(active.period, grain)}</div>
           <div className="chart-tooltip-row">
             <span>
               <span className="swatch" style={{ background: color }} aria-hidden />
               {label}
             </span>
-            <span>{formatCurrency(active.value, currency)}</span>
+            <span>{fmt.currency(active.value)}</span>
           </div>
           {markerIndex.get(active.period) ? (
             <div

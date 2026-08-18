@@ -1,4 +1,7 @@
-import { formatCurrency, formatPercent } from '@/lib/format'
+'use client'
+
+import { formatPercent } from '@/lib/format'
+import { useFormatters } from '@/lib/i18n/client'
 
 export interface BarListItem {
   readonly key: string
@@ -29,6 +32,7 @@ export function BarList({
   emptyMessage?: string
   showShare?: boolean
 }) {
+  const fmt = useFormatters(currency)
   if (items.length === 0) {
     return <p style={{ color: 'var(--ink-muted)', fontSize: 13, margin: 0 }}>{emptyMessage}</p>
   }
@@ -69,7 +73,7 @@ export function BarList({
                 whiteSpace: 'nowrap',
               }}
             >
-              {formatCurrency(item.value, currency)}
+              {fmt.currency(item.value)}
               {item.note ? (
                 <span style={{ color: 'var(--ink-muted)', marginLeft: 8 }}>{item.note}</span>
               ) : showShare && total > 0 ? (

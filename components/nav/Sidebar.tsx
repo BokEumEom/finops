@@ -3,11 +3,15 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
+import { useLocale } from '@/lib/i18n/client'
+import type { Dictionary } from '@/lib/i18n/dictionaries/en'
+import { LocaleToggle } from './LocaleToggle'
 import { ThemeToggle } from './ThemeToggle'
 
 interface NavItem {
   readonly href: string
-  readonly label: string
+  /** Key into `t.nav`, resolved at render so the label follows the language. */
+  readonly label: keyof Dictionary['nav']
   readonly icon: ReactNode
 }
 
@@ -30,7 +34,7 @@ const icon = (path: ReactNode) => (
 const ANALYSE: readonly NavItem[] = [
   {
     href: '/',
-    label: 'Overview',
+    label: 'overview',
     icon: icon(
       <>
         <path d="M2 12.5V7l6-4.5L14 7v5.5" />
@@ -40,7 +44,7 @@ const ANALYSE: readonly NavItem[] = [
   },
   {
     href: '/explorer',
-    label: 'Explorer',
+    label: 'explorer',
     icon: icon(
       <>
         <path d="M2 13V3" />
@@ -53,7 +57,7 @@ const ANALYSE: readonly NavItem[] = [
   },
   {
     href: '/allocation',
-    label: 'Allocation',
+    label: 'allocation',
     icon: icon(
       <>
         <rect x="2" y="2.5" width="5" height="5" rx="1" />
@@ -67,7 +71,7 @@ const ANALYSE: readonly NavItem[] = [
 const GOVERN: readonly NavItem[] = [
   {
     href: '/coverage',
-    label: 'Tag coverage',
+    label: 'coverage',
     icon: icon(
       <>
         <path d="M8.5 2H13v4.5L7 12.5 2 7.5z" />
@@ -77,7 +81,7 @@ const GOVERN: readonly NavItem[] = [
   },
   {
     href: '/budgets',
-    label: 'Budgets',
+    label: 'budgets',
     icon: icon(
       <>
         <rect x="2" y="4" width="12" height="9" rx="1.5" />
@@ -88,7 +92,7 @@ const GOVERN: readonly NavItem[] = [
   },
   {
     href: '/anomalies',
-    label: 'Anomalies',
+    label: 'anomalies',
     icon: icon(
       <>
         <path d="M2 10.5l3.5-4 3 3L14 4" />
@@ -101,7 +105,7 @@ const GOVERN: readonly NavItem[] = [
 const CONFIGURE: readonly NavItem[] = [
   {
     href: '/connections',
-    label: 'Connections',
+    label: 'connections',
     icon: icon(
       <>
         <path d="M6.5 9.5L4.75 11.25a2.475 2.475 0 01-3.5-3.5L3 6" />
@@ -114,6 +118,7 @@ const CONFIGURE: readonly NavItem[] = [
 
 function NavSection({ label, items }: { label: string; items: readonly NavItem[] }) {
   const pathname = usePathname()
+  const { t } = useLocale()
 
   return (
     <>
@@ -126,7 +131,7 @@ function NavSection({ label, items }: { label: string; items: readonly NavItem[]
           aria-current={pathname === item.href ? 'page' : undefined}
         >
           {item.icon}
-          {item.label}
+          {t.nav[item.label]}
         </Link>
       ))}
     </>
@@ -134,16 +139,19 @@ function NavSection({ label, items }: { label: string; items: readonly NavItem[]
 }
 
 export function Sidebar() {
+  const { t } = useLocale()
+
   return (
-    <nav className="sidebar" aria-label="Main">
+    <nav className="sidebar" aria-label={t.nav.main}>
       <div className="brand">
-        <span className="brand-mark">FinOps</span>
+        <span className="brand-mark">{t.nav.brand}</span>
         <span className="brand-tag">FOCUS 1.2</span>
       </div>
-      <NavSection label="Analyse" items={ANALYSE} />
-      <NavSection label="Govern" items={GOVERN} />
-      <NavSection label="Configure" items={CONFIGURE} />
+      <NavSection label={t.nav.analyse} items={ANALYSE} />
+      <NavSection label={t.nav.govern} items={GOVERN} />
+      <NavSection label={t.nav.configure} items={CONFIGURE} />
       <ThemeToggle />
+      <LocaleToggle />
     </nav>
   )
 }

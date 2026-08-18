@@ -1,14 +1,11 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useLocale } from '@/lib/i18n/client'
 
 type Theme = 'light' | 'dark' | 'system'
 
-const OPTIONS: readonly { id: Theme; label: string }[] = [
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-  { id: 'system', label: 'Auto' },
-]
+const OPTIONS: readonly Theme[] = ['light', 'dark', 'system']
 
 /**
  * Dark mode is a selected palette, not an inverted one — the series hues are
@@ -17,6 +14,13 @@ const OPTIONS: readonly { id: Theme; label: string }[] = [
  */
 export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>('system')
+  const { t } = useLocale()
+
+  const labels: Record<Theme, string> = {
+    light: t.nav.themeLight,
+    dark: t.nav.themeDark,
+    system: t.nav.themeAuto,
+  }
 
   useEffect(() => {
     const stored = window.localStorage.getItem('finops-theme')
@@ -37,18 +41,18 @@ export function ThemeToggle() {
   return (
     <div style={{ padding: '18px 10px 0' }}>
       <p className="nav-group-label" style={{ padding: '0 0 7px' }}>
-        Appearance
+        {t.nav.appearance}
       </p>
-      <div className="segmented" role="group" aria-label="Colour theme">
+      <div className="segmented" role="group" aria-label={t.nav.themeGroup}>
         {OPTIONS.map((option) => (
           <button
-            key={option.id}
+            key={option}
             type="button"
-            aria-pressed={theme === option.id}
-            onClick={() => apply(option.id)}
+            aria-pressed={theme === option}
+            onClick={() => apply(option)}
             style={{ flex: 1, padding: '4px 6px', fontSize: 11.5 }}
           >
-            {option.label}
+            {labels[option]}
           </button>
         ))}
       </div>

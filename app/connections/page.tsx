@@ -1,7 +1,9 @@
 import { Card, PageHead } from '@/components/ui/Card'
+import type { Dictionary } from '@/lib/i18n/dictionaries/en'
 import { StatTile } from '@/components/ui/StatTile'
 import { STATUS_COLORS } from '@/lib/colors'
-import { formatCurrency } from '@/lib/format'
+import { createFormatters } from '@/lib/format'
+import { getTranslation } from '@/lib/i18n/server'
 import { resolveSource } from '@/lib/source'
 
 export const dynamic = 'force-dynamic'
@@ -15,9 +17,11 @@ export const dynamic = 'force-dynamic'
  */
 export default async function ConnectionsPage() {
   const resolved = resolveSource()
+  const { locale, t } = await getTranslation()
+  const fmt = createFormatters(locale)
 
   if (resolved.isSeed) {
-    return <SeedState reason={resolved.fallbackReason} />
+    return <SeedState reason={resolved.fallbackReason} t={t} />
   }
 
   const health = (await resolved.checkAll?.()) ?? []
@@ -36,31 +40,36 @@ export default async function ConnectionsPage() {
   return (
     <>
       <PageHead
-        title="Connections"
-        description="Cloud accounts this dashboard reads from, and what each one is permitted to do."
+        title={t.connections.title}
+        description={t.connections.description}
       />
 
       <div className="grid grid-4" style={{ margin: '20px 0 16px' }}>
-        <StatTile label="Accounts connected" value={`${healthy} / ${health.length}`} />
         <StatTile
-          label="Running on"
+          label={t.connections.accountsConnected}
+          value={`${fmt.count(healthy)} / ${fmt.count(health.length)}`}
+        />
+        <StatTile
+          label={t.connections.runningOn}
           value={host.label}
           foot={<span>{hops.join(' → ')}</span>}
         />
         <StatTile
-          label="API spend this instance"
-          value={formatCurrency(resolved.budget?.spentUsd ?? 0, 'USD')}
+          label={t.connections.apiSpend}
+          value={fmt.currency(resolved.budget?.spentUsd ?? 0)}
           foot={
             <span>
-              {resolved.budget?.requestCount ?? 0} billable requests · ceiling{' '}
-              {formatCurrency(resolved.budget?.ceilingUsd ?? 0, 'USD')}
+              {t.connections.apiSpendFoot(
+                resolved.budget?.requestCount ?? 0,
+                fmt.currency(resolved.budget?.ceilingUsd ?? 0),
+              )}
             </span>
           }
         />
         <StatTile
-          label="Resource-level history"
-          value="14 days"
-          foot={<span>Cost Explorer limit</span>}
+          label={t.connections.resourceHistory}
+          value={t.connections.resourceHistoryValue}
+          foot={<span>{t.connections.resourceHistoryFoot}</span>}
         />
       </div>
 
@@ -84,10 +93,12 @@ export default async function ConnectionsPage() {
                       style={{ background: result.ok ? STATUS_COLORS.good : STATUS_COLORS.critical }}
                       aria-hidden
                     />
-                    {result.ok ? 'Connected' : 'Unavailable'}
+                    {result.ok ? t.connections.connected : t.connections.unavailable}
                   </span>
                   <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                    {connection.roleArn ? 'cross-account role' : 'host identity'}
+                    {connection.roleArn
+                      ? t.connections.crossAccountRole
+                      : t.connections.hostIdentity}
                   </span>
                 </div>
                 <h2 className="card-title" style={{ fontSize: 14.5 }}>
@@ -98,7 +109,7 @@ export default async function ConnectionsPage() {
                 </p>
                 {result.missingPermissions?.length ? (
                   <p style={{ margin: '9px 0 0', fontSize: 12, color: 'var(--ink-muted)' }}>
-                    Check these actions:{' '}
+                    {t.connections.checkActions}{' '}
                     {result.missingPermissions.map((permission) => (
                       <code key={permission} style={{ marginRight: 8 }}>
                         {permission}
@@ -112,7 +123,7 @@ export default async function ConnectionsPage() {
         ))}
       </div>
 
-      <Card title="What this deployment can do" subtitle="Bounded by design, not by backlog.">
+      <Card title={t.connections.capabilitiesTitle} subtitle={t.connections.capabilitiesSub}>
         <ul
           style={{
             margin: 0,
@@ -123,46 +134,29 @@ export default async function ConnectionsPage() {
             color: 'var(--ink-2)',
           }}
         >
-          <li>
-            Read Cost Explorer, Budgets, and Cost Anomaly Detection. Nothing else, and nothing
-            writable — the published IAM policy contains only <code>Get*</code>,{' '}
-            <code>List*</code>, <code>Describe*</code> and <code>View*</code> actions, and CI
-            fails the build if that stops being true.
-          </li>
-          <li>
-            Hold no credential. This deployment&rsquo;s identity comes from{' '}
-            {host.credentialSource}, and each member account is reached by a short-lived STS
-            session guarded with an <code>ExternalId</code>. There is no{' '}
-            <code>AWS_ACCESS_KEY_ID</code> variable on any host.
-          </li>
-          <li>
-            Refuse to overspend. Cost Explorer bills per paginated request, so results are cached
-            and a per-instance ceiling stops a wide query from paging indefinitely.
-          </li>
+          <li>{t.connections.capabilityRead}</li>
+          <li>{t.connections.capabilityCredentials(host.credentialSource)}</li>
+          <li>{t.connections.capabilityBudget}</li>
         </ul>
       </Card>
     </>
   )
 }
 
-function SeedState({ reason }: { reason?: string }) {
+function SeedState({ reason, t }: { reason?: string; t: Dictionary }) {
   return (
     <>
-      <PageHead title="Connections" description="Cloud accounts this dashboard reads from." />
+      <PageHead title={t.connections.title} description={t.connections.description} />
 
       <div style={{ marginTop: 22 }}>
         <div className="empty">
-          <h3>No cloud account is connected</h3>
-          <p>
-            Running on the generated FOCUS 1.2 dataset. {reason} Seed mode is not a placeholder
-            that goes away — it stays the contributor and demo path, so the project can be
-            developed and reviewed without anyone needing an AWS account.
-          </p>
+          <h3>{t.connections.emptyTitle}</h3>
+          <p>{t.connections.emptyBody(reason ?? '')}</p>
         </div>
       </div>
 
       <div className="grid grid-2" style={{ marginTop: 16 }}>
-        <Card title="Connecting AWS" subtitle="Two environment variables and a role.">
+        <Card title={t.connections.setupTitle} subtitle={t.connections.setupSub}>
           <ol
             style={{
               margin: 0,
@@ -173,25 +167,13 @@ function SeedState({ reason }: { reason?: string }) {
               color: 'var(--ink-2)',
             }}
           >
-            <li>
-              Deploy <code>deploy/cloudformation/finops-readonly-role.yaml</code> (or the
-              Terraform module) into each account you want to read.
-            </li>
-            <li>
-              On Vercel, set <code>FINOPS_AWS_HUB_ROLE_ARN</code> to the role your OIDC token is
-              trusted to assume. Self-hosted on AWS, leave it unset — the task, pod, or instance
-              role already is the identity.
-            </li>
-            <li>
-              Set <code>FINOPS_AWS_ACCOUNTS</code> to a JSON array of{' '}
-              <code>{'{ id, name, roleArn, externalId }'}</code>. An entry with a{' '}
-              <code>roleArn</code> and no <code>externalId</code> is rejected at startup rather
-              than silently accepted.
-            </li>
+            <li>{t.connections.setupStep1}</li>
+            <li>{t.connections.setupStep2}</li>
+            <li>{t.connections.setupStep3}</li>
           </ol>
         </Card>
 
-        <Card title="What it will never do" subtitle="Permanent non-goals.">
+        <Card title={t.connections.neverTitle} subtitle={t.connections.neverSub}>
           <ul
             style={{
               margin: 0,
@@ -202,9 +184,9 @@ function SeedState({ reason }: { reason?: string }) {
               color: 'var(--ink-2)',
             }}
           >
-            <li>Request a write permission of any kind.</li>
-            <li>Modify a cloud resource. Recommendations are surfaced; acting stays with you.</li>
-            <li>Purchase or modify a commitment.</li>
+            <li>{t.connections.never1}</li>
+            <li>{t.connections.never2}</li>
+            <li>{t.connections.never3}</li>
           </ul>
         </Card>
       </div>
