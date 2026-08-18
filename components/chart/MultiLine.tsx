@@ -5,14 +5,14 @@ import { ticksFor } from '@/lib/format'
 import { useFormatters, useLocale } from '@/lib/i18n/client'
 import { useChartWidth } from './use-chart-width'
 import { ChartEmpty } from './ChartEmpty'
+import { labelStride, labelsAt } from '@/lib/chart-text'
 import { DEFAULT_FRAME } from './types'
 import type { SeriesDef, StackDatum } from './types'
 
 /** Beyond this many buckets, per-point markers stop reading as points. */
 const MAX_POINT_MARKERS = 24
 
-/** Room for the widest period label plus a gap — `2026년 12월` is the worst case. */
-const MIN_LABEL_WIDTH = 86
+const TICK_FONT_SIZE = 11
 
 /**
  * Several services over time, on one shared amount axis.
@@ -67,12 +67,13 @@ export function MultiLine({
     padLeft + (data.length <= 1 ? plotWidth / 2 : (plotWidth * i) / (data.length - 1))
   const y = (v: number) => padTop + plotHeight - (v / top) * plotHeight
 
-  // Label density follows the width available, not the bucket count. A fixed
-  // count is right at full width and collides in a half-width card, which is
-  // exactly where this chart lives — "2026년 2월 2026년 3월" ran together.
-  const labelSlots = Math.max(2, Math.floor(plotWidth / MIN_LABEL_WIDTH))
-  const xTickStep = Math.max(1, Math.ceil(data.length / labelSlots))
   const band = plotWidth / Math.max(1, data.length - 1)
+
+  // Label density follows measured width, not bucket count. A fixed count is
+  // right at full width and collides in a half-width card, which is exactly
+  // where this chart lives — "2026년 2월 2026년 3월" ran together.
+  const periodLabels = data.map((datum) => fmt.period(datum.period, grain))
+  const showTickAt = labelsAt(data.length, labelStride(periodLabels, band, TICK_FONT_SIZE))
   const showPoints = data.length <= MAX_POINT_MARKERS
   const active = hover !== null ? data[hover] : undefined
 
@@ -173,17 +174,17 @@ export function MultiLine({
             })}
 
         {data.map((d, i) =>
-          i % xTickStep === 0 || i === data.length - 1 ? (
+          showTickAt(i) ? (
             <text
               key={`x-${d.period}`}
               x={x(i)}
               y={height - 10}
               textAnchor={i === data.length - 1 ? 'end' : i === 0 ? 'start' : 'middle'}
-              fontSize={11}
+              fontSize={TICK_FONT_SIZE}
               fill="var(--ink-muted)"
               aria-hidden
             >
-              {fmt.period(d.period, grain)}
+              {periodLabels[i]}
             </text>
           ) : null,
         )}

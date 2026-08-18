@@ -5,12 +5,18 @@ import { ticksFor } from '@/lib/format'
 import { useFormatters, useLocale } from '@/lib/i18n/client'
 import { useChartWidth } from './use-chart-width'
 import { ChartEmpty } from './ChartEmpty'
+import { labelStride, labelsAt } from '@/lib/chart-text'
 import { DEFAULT_FRAME } from './types'
 import type { ChartMarker, SeriesDef, StackDatum } from './types'
 
 const MAX_BAR_WIDTH = 46
 /** White does the separating — never a stroke around the mark. */
 const SEGMENT_GAP = 2
+
+const VALUE_FONT_SIZE = 11.5
+const TICK_FONT_SIZE = 11
+/** Clearance between the top of a bar and the figure above it. */
+const VALUE_OFFSET = 9
 
 /**
  * Composition over time.
@@ -63,9 +69,21 @@ export function StackedColumns({
   const y = (v: number) => padTop + plotHeight - (v / top) * plotHeight
   const bandCenter = (i: number) => padLeft + band * i + band / 2
 
-  const xTickStep = Math.max(1, Math.ceil(data.length / (grain === 'monthly' ? 8 : 7)))
   const active = hover !== null ? data[hover] : undefined
   const markerIndex = new Map(markers.map((m) => [m.period, m]))
+
+  // The bucket total, written above its bar — the reference report's `dlab`.
+  //
+  // The axis gives you the magnitude of a bar; it does not give you the figure,
+  // and "what did July cost" is the question this chart is opened to answer.
+  // Reading it off a gridline is an estimate the data does not need to be.
+  const totalLabels = totals.map((total) => fmt.currency(total))
+  const showValueAt = labelsAt(data.length, labelStride(totalLabels, band, VALUE_FONT_SIZE))
+
+  // Period labels get the same treatment, measured rather than counted. A fixed
+  // "eight labels" is right at full width and collides in a half-width card.
+  const periodLabels = data.map((datum) => fmt.period(datum.period, grain))
+  const showTickAt = labelsAt(data.length, labelStride(periodLabels, band, TICK_FONT_SIZE))
 
   return (
     <div className="chart-frame" ref={ref}>
@@ -155,16 +173,38 @@ export function StackedColumns({
         })}
 
         {data.map((datum, i) =>
-          i % xTickStep === 0 || i === data.length - 1 ? (
+          showValueAt(i) ? (
+            <text
+              key={`value-${datum.period}`}
+              x={bandCenter(i)}
+              // Never above the frame. `niceCeiling` leaves headroom unless the
+              // maximum is already a round number, and a clipped label is worse
+              // than one sitting on the top gridline.
+              y={Math.max(VALUE_FONT_SIZE, y(totals[i] ?? 0) - VALUE_OFFSET)}
+              textAnchor="middle"
+              fontSize={VALUE_FONT_SIZE}
+              fontWeight={560}
+              fill="var(--ink-2)"
+              style={{ fontVariantNumeric: 'tabular-nums' }}
+              aria-hidden
+            >
+              {totalLabels[i]}
+            </text>
+          ) : null,
+        )}
+
+        {data.map((datum, i) =>
+          showTickAt(i) ? (
             <text
               key={`x-${datum.period}`}
               x={bandCenter(i)}
               y={height - 10}
               textAnchor="middle"
-              fontSize={11}
+              fontSize={TICK_FONT_SIZE}
               fill="var(--ink-muted)"
+              aria-hidden
             >
-              {fmt.period(datum.period, grain)}
+              {periodLabels[i]}
             </text>
           ) : null,
         )}
