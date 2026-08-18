@@ -35,7 +35,10 @@ export function LocaleToggle() {
   }
 
   return (
-    <div style={{ padding: '14px 10px 0', opacity: isPending ? 0.62 : 1 }}>
+    // No opacity fade while pending. The refresh re-renders the whole page, so
+    // dimming one nav control communicates nothing and reads as the screen
+    // going dark — which is exactly the complaint it was meant to pre-empt.
+    <div style={{ padding: '14px 10px 0' }} aria-busy={isPending}>
       <p className="nav-group-label" style={{ padding: '0 0 7px' }}>
         {t.locale.label}
       </p>
@@ -48,7 +51,7 @@ export function LocaleToggle() {
             aria-pressed={locale === id}
             aria-label={t.locale.switchTo(LOCALES[id].label)}
             onClick={() => choose(id)}
-            style={{ flex: 1, padding: '4px 6px', fontSize: 11.5 }}
+            style={{ padding: '4px 9px', fontSize: 11.5 }}
           >
             {LOCALES[id].label}
           </button>

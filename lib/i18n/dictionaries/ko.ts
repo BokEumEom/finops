@@ -332,6 +332,10 @@ export const ko: Dictionary = {
       'Savings Plans와 Reserved Instance입니다. 무엇이 언제 만료되는지, 충분히 샀는지, 산 만큼 썼는지를 봅니다. 커버리지와 사용률은 처방이 정반대인 서로 다른 질문이라 하나의 점수로 합치지 않습니다.',
     navLabel: '약정',
 
+    gapReservationUtilization:
+      'Cost Explorer가 이 구간의 예약 사용률을 반환하지 않아, 아래의 사용률·미사용 약정·절감액은 Savings Plans만 반영합니다. 인벤토리에 있는 예약은 포함되어 있지 않으며, 실제 절감액은 표시된 값보다 큽니다.',
+    gapInventory:
+      '약정 만료일을 가져올 수 없습니다. savingsplans:DescribeSavingsPlans와 rds:DescribeReservedDBInstances 권한이 필요한데 Cost Explorer로는 제공되지 않습니다. 아래 커버리지와 사용률은 영향을 받지 않습니다.',
     expiryTitle: '만료 임박',
     expirySub: (days: number) => `${days}일 이내에 끝나는 약정을 만료일별로 묶었습니다.`,
     expiryNone: '앞으로 30일 안에 만료되는 약정이 없습니다.',

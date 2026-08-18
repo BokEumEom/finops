@@ -331,6 +331,10 @@ export const en = {
       'Savings Plans and Reserved Instances: what expires when, whether you bought enough, and whether you used what you bought. Coverage and utilization are different questions with opposite remedies, so they are never combined into one score.',
     navLabel: 'Commitments',
 
+    gapReservationUtilization:
+      'Cost Explorer returned no reservation utilization for this window, so the utilization, unused-commitment, and savings figures below cover Savings Plans only. The reservations in the inventory are not represented in them, and the real saving is higher than shown.',
+    gapInventory:
+      'Commitment expiry dates are unavailable. They need savingsplans:DescribeSavingsPlans and rds:DescribeReservedDBInstances, which Cost Explorer does not provide. Coverage and utilization below are unaffected.',
     expiryTitle: 'Expiring soon',
     expirySub: (days: number) => `Commitments ending within ${days} days, grouped by the day they end.`,
     expiryNone: 'Nothing expires in the next 30 days.',

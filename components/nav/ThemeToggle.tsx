@@ -50,7 +50,7 @@ export function ThemeToggle() {
             type="button"
             aria-pressed={theme === option}
             onClick={() => apply(option)}
-            style={{ flex: 1, padding: '4px 6px', fontSize: 11.5 }}
+            style={{ padding: '4px 9px', fontSize: 11.5 }}
           >
             {labels[option]}
           </button>

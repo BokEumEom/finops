@@ -30,6 +30,7 @@ export {
 export type {
   Commitment,
   CommitmentCategory,
+  CommitmentGap,
   CommitmentPeriod,
   CommitmentReport,
   CommitmentState,

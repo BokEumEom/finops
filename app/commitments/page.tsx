@@ -74,9 +74,15 @@ export default async function CommitmentsPage({
     },
   ]
 
+  // Red against blue, not red against pink.
+  //
+  // The first pair (series-8 + series-5) scored ΔE 13.2 for normal vision,
+  // below the 15 floor — two colours a full-colour-vision reader has to work to
+  // separate, on the one chart whose whole point is that the two quantities are
+  // different. series-8 + series-1 clears every check in both themes.
   const lossSeries = [
     { key: t.commitments.unusedCommitment, color: 'var(--series-8)' },
-    { key: t.commitments.uncoveredOnDemand, color: 'var(--series-5)' },
+    { key: t.commitments.uncoveredOnDemand, color: 'var(--series-1)' },
   ]
 
   const recommendations = report.recommendations ?? []
@@ -111,7 +117,11 @@ export default async function CommitmentsPage({
           <span aria-hidden style={{ lineHeight: 1.4 }}>
             ◆
           </span>
-          <p style={{ margin: 0 }}>{report.unavailable}</p>
+          <p style={{ margin: 0 }}>
+            {report.unavailable === 'inventory'
+              ? t.commitments.gapInventory
+              : t.commitments.gapReservationUtilization}
+          </p>
         </div>
       ) : null}
 
@@ -250,13 +260,13 @@ export default async function CommitmentsPage({
                 term: t.commitments.uncoveredOnDemand,
                 value: loss.uncoveredOnDemand,
                 hint: t.commitments.uncoveredFoot,
-                color: 'var(--series-5)',
+                color: 'var(--series-1)',
               },
               {
                 term: t.commitments.savings,
                 value: loss.savings,
                 hint: t.commitments.savingsFoot,
-                color: 'var(--series-1)',
+                color: 'var(--series-3)',
               },
             ].map((item) => (
               <div

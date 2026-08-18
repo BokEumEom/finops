@@ -52,7 +52,17 @@
 
   --radius: 10px;
   --radius-sm: 6px;
-  --sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /*
+   * Korean is named explicitly rather than left to `system-ui`.
+   *
+   * Without it the browser falls back per-glyph to whatever Korean face it can
+   * find, and that face rarely carries the 620–660 weights this design uses.
+   * Missing weights get rounded up or synthesised to bold, so switching to
+   * Korean made the entire page render heavier — which reads as the screen
+   * going dark rather than as a font substitution.
+   */
+  --sans: system-ui, -apple-system, 'Segoe UI', Pretendard, 'Apple SD Gothic Neo',
+    'Noto Sans KR', 'Malgun Gothic', sans-serif;
   --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
 }
 
@@ -494,6 +504,7 @@ table.data .name {
 
 .segmented {
   display: inline-flex;
+  flex-wrap: wrap;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -508,6 +519,12 @@ table.data .name {
   color: var(--ink-2);
   cursor: pointer;
   border-right: 1px solid var(--border);
+  /*
+   * A segmented control is a set of labels, not a paragraph. Without this the
+   * sidebar squeezed them until they broke mid-word — "어둡\A게", "Englis\Ah" —
+   * which is the most visible way an interface looks broken.
+   */
+  white-space: nowrap;
 }
 
 .segmented button:last-child {
@@ -691,4 +708,84 @@ table.data .name {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+
+/* ---------------------------------------------------------------------------
+   Korean typography
+   ---------------------------------------------------------------------------
+   Scoped with :lang(ko), which is the reason `<html lang>` follows the chosen
+   locale rather than being decoration.
+--------------------------------------------------------------------------- */
+
+:lang(ko) {
+  /*
+   * Break between words, not inside them.
+   *
+   * The default for Korean is to break at any syllable, so a label wraps
+   * mid-word — "약정 만" / "료" — which is the single most common way a Korean
+   * interface looks broken. `keep-all` restores word boundaries; the
+   * overflow-wrap fallback keeps a very long unbroken token from escaping its
+   * container.
+   */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  /* Korean faces sit optically lower and denser than Latin at the same size. */
+  line-height: 1.62;
+}
+
+/*
+ * Latin display weights, reduced.
+ *
+ * 640 and 660 do not exist in most Korean faces. The browser rounds them to 700
+ * or synthesises a fake bold, and every heading on the page gains weight at
+ * once — the "screen went dark" symptom.
+ */
+:lang(ko) .brand-mark,
+:lang(ko) .card-title,
+:lang(ko) .page-title,
+:lang(ko) .hero-value,
+:lang(ko) .stat-value,
+:lang(ko) table.data th {
+  font-weight: 600;
+}
+
+/*
+ * Letter-spacing and uppercase are Latin conventions.
+ *
+ * Hangul has no case, so `uppercase` does nothing — but the tracking that
+ * accompanies it pushes syllables apart and makes a label read as separate
+ * words. Negative tracking on a display size is worse: it collides the strokes.
+ */
+:lang(ko) .nav-group-label,
+:lang(ko) .stat-label,
+:lang(ko) .control-label,
+:lang(ko) .brand-tag,
+:lang(ko) table.data th {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:lang(ko) .page-title,
+:lang(ko) .hero-value,
+:lang(ko) .stat-value,
+:lang(ko) .card-title {
+  letter-spacing: -0.005em;
+}
+
+/*
+ * Labels that must stay on one line in English are longer in Korean. Let the
+ * ones that can wrap, wrap — a clipped label is worse than a two-line one.
+ */
+:lang(ko) .nav-group-label,
+:lang(ko) table.data th {
+  white-space: normal;
+}
+
+/* Numbers stay Latin: tabular figures and no word-breaking inside an amount. */
+:lang(ko) .num,
+:lang(ko) .hero-value,
+:lang(ko) .stat-value {
+  word-break: normal;
+  overflow-wrap: normal;
 }

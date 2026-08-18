@@ -92,9 +92,21 @@ export interface CommitmentReport {
   /**
    * Set when the provider could answer some questions and not others — a partial
    * report is useful, a silently incomplete one is not.
+   *
+   * A **code**, not a sentence. The provider layer has no language, and the
+   * first version returned English prose that rendered untranslated in the
+   * middle of a Korean page — on the one paragraph explaining why the numbers
+   * below are incomplete, which is the worst thing on the screen to leave
+   * unreadable.
    */
-  readonly unavailable?: string
+  readonly unavailable?: CommitmentGap
 }
+
+export type CommitmentGap =
+  /** Cost Explorer returned no reservation utilization; figures are SP-only. */
+  | 'reservation-utilization'
+  /** Expiry dates need permissions beyond Cost Explorer. */
+  | 'inventory'
 
 /** A day is the unit people negotiate renewals in. */
 const MS_PER_DAY = 86_400_000

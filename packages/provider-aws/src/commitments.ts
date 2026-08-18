@@ -219,27 +219,14 @@ export async function queryCommitmentReport(
     // one the labels make. Observed on a real account: four active RDS
     // reservations, `UtilizationsByTime: []`.
     const hasReservations = commitments.some((c) => c.category === 'Usage')
-    const reservationGap =
-      hasReservations && !reservationDataReturned
-        ? 'Cost Explorer returned no reservation utilization for this window, so the ' +
-          'utilization, unused-commitment, and savings figures below cover Savings Plans ' +
-          'only — the reservations listed in the inventory are not represented in them, and ' +
-          'the real saving is higher than shown.'
-        : undefined
+    const reservationGap = hasReservations && !reservationDataReturned
 
     return {
       commitments,
       periods,
-      ...(reservationGap ? { unavailable: reservationGap } : {}),
+      ...(reservationGap ? { unavailable: 'reservation-utilization' as const } : {}),
     }
-  } catch (error) {
-    return {
-      commitments: [],
-      periods,
-      unavailable:
-        'Commitment expiry dates are unavailable. They need savingsplans:DescribeSavingsPlans ' +
-        'and rds:DescribeReservedDBInstances, which Cost Explorer does not provide — coverage ' +
-        `and utilization below are unaffected. (${(error as Error).message})`,
-    }
+  } catch {
+    return { commitments: [], periods, unavailable: 'inventory' as const }
   }
 }
