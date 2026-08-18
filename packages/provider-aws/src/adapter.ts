@@ -29,6 +29,7 @@ import {
 import { assumeMemberRole, resolveHostCredentials, toProviderError } from './credentials'
 import { queryCommitmentReport } from './commitments'
 import { listCommitments } from './inventory'
+import { listPurchaseRecommendations } from './recommendations'
 import {
   DIMENSION_BY_COLUMN,
   METRIC_BY_COLUMN,
@@ -320,10 +321,19 @@ export class AwsCostProvider implements CostProvider {
     const credentials = await this.credentialsFor(connection)
     const region = connection.region ?? process.env['AWS_REGION'] ?? COST_EXPLORER_REGION
 
-    return queryCommitmentReport(
+    const queryOptions = {
+      budget: this.options.budget,
+      ...(credentials ? { credentials } : {}),
+    }
+
+    // Recommendations are a separate grant and a separate failure. An account
+    // that has not granted them should still see its own commitments.
+    const recommendations = await listPurchaseRecommendations(queryOptions).catch(() => undefined)
+
+    const report = await queryCommitmentReport(
       range,
       grain,
-      { budget: this.options.budget, ...(credentials ? { credentials } : {}) },
+      queryOptions,
       async () => {
         const { commitments, failures } = await listCommitments({
           region,
@@ -333,6 +343,8 @@ export class AwsCostProvider implements CostProvider {
         return commitments
       },
     )
+
+    return { ...report, ...(recommendations ? { recommendations } : {}) }
   }
 
   /** The identity to call AWS with for this connection: assumed, or the host's. */

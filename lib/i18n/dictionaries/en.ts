@@ -23,6 +23,7 @@ export const en = {
     configure: 'Configure',
     overview: 'Overview',
     explorer: 'Explorer',
+    changes: 'Change analysis',
     allocation: 'Allocation',
     coverage: 'Tag coverage',
     budgets: 'Budgets',
@@ -52,6 +53,7 @@ export const en = {
     '90d': 'Last 90 days',
     '6m': 'Last 6 months',
     '12m': 'Last 12 months',
+    '13m': 'All history',
   },
 
   metrics: {
@@ -60,9 +62,9 @@ export const en = {
     ListCost: 'List cost',
     ContractedCost: 'Contracted cost',
     effectiveDescription:
-      'Commitment discounts amortized onto the workloads that used them. Use this for allocation and showback.',
+      'Commitment discounts amortized onto the workloads that used them. Use this for allocation and showback. FOCUS EffectiveCost / AWS NetAmortizedCost.',
     billedDescription: 'What lands on the invoice for this period. Use this to reconcile with finance.',
-    listDescription: 'Public rates before any discount. Use this to measure how much discounting earns.',
+    listDescription: 'Published on-demand rates before any discount. Use this to measure what discounting earns.',
     contractedDescription: 'Negotiated rates before commitment discounts are applied.',
   },
 
@@ -112,7 +114,7 @@ export const en = {
     title: 'Overview',
     description: (start: string, end: string, metric: string) =>
       `Where the money went between ${start} and ${end}, measured as ${metric}.`,
-    heroLabel: (metric: string) => `Total ${metric}`,
+    heroLabel: (metric: string) => `Total cost for the selected period · ${metric}`,
     // Takes the already-formatted unit ("30 days"), not the raw count as well.
     // It took both and rendered "vs the previous 30 30 days".
     versus: (unit: string) => `vs the previous ${unit}`,
@@ -127,7 +129,7 @@ export const en = {
     runRateFoot: 'average over the period',
     allocatable: 'Allocatable cost',
     allocatableFoot: (amount: string) => `${amount} unallocated`,
-    savingsRate: 'Effective savings rate',
+    savingsRate: 'Realized discount rate',
     savingsRateFoot: (amount: string) => `${amount} below list`,
     nextExpiry: 'Next commitment expiry',
     nextExpiryFoot: (count: number, monthly: string) =>
@@ -137,12 +139,18 @@ export const en = {
     trendTitle: (metric: string) => `${metric} trend`,
     trendMarkers: (n: number) =>
       `Vertical rules mark the ${n} detected ${n === 1 ? 'anomaly' : 'anomalies'}.`,
-    compositionTitle: 'Composition by service',
+    topServicesTitle: 'Top services over time',
+    topServicesSub:
+      'The five largest services by period total, on one shared money axis. Stacking shows composition; only a flat baseline shows trend.',
+    rankingTitle: 'Cost ranking by service',
+    rankingSub: 'Period total, largest first.',
+    compositionTitle: 'Monthly cost trend',
     compositionSub: 'Stacked to the period total. Smaller services fold into Other.',
-    moversTitle: 'Biggest movers',
+    moversTitle: 'Key changes against the previous period',
     moversSub: 'Change against the previous period of equal length.',
     moverUp: 'increase',
     moverDown: 'decrease',
+    noComparison: 'No comparable preceding period is available from this source.',
     moversTotals: (previous: string, current: string) =>
       `${previous} previously versus ${current} now.`,
   },
@@ -257,6 +265,66 @@ export const en = {
     forecastUnder: (amount: string) => `Forecast ${amount} under`,
   },
 
+  changes: {
+    title: 'Change analysis',
+    navLabel: 'Change analysis',
+    description:
+      'Why the total moved. Every contribution reconciles to the delta — a decomposition that does not add up invites "so where did the rest go", and there is no good answer to that.',
+    ratesTitle: 'Period-over-period change',
+    ratesSub: 'Change in total cost against the immediately preceding period. Click a bar to scope the analysis below to that period.',
+    partialFinal: (period: string) =>
+      `${period} is still in progress, so its bar is a part-month and reads as a fall. The analysis below defaults to the last complete period; click that bar to inspect it anyway.`,
+    increase: 'Increase',
+    decrease: 'Decrease',
+    contributionTitle: 'Contribution by service',
+    contributionSub: (from: string, to: string) =>
+      `Steps from ${from} to ${to}. The bars sum to the change, so the tail is folded rather than dropped.`,
+    opening: 'Previous',
+    closing: 'Current',
+    otherStep: 'Everything else',
+    summaryTitle: 'Key changes against the previous period',
+    summarySub: 'The five largest increases and decreases by amount.',
+    increaseFactors: 'Increase drivers',
+    decreaseFactors: 'Decrease drivers',
+    noPrior: 'No preceding period to compare against in this range.',
+    shareOfChange: 'Share of movement',
+    colService: 'Service',
+    colPrevious: 'Previous',
+    colCurrent: 'Current',
+    colChange: 'Change',
+  },
+
+  filtersExtra: {
+    quickPick: 'Quick pick',
+    topN: 'Top N',
+    all: 'All',
+    compareBasis: 'Compare against',
+    breakdown: 'Breakdown',
+    totalOnly: 'Total only',
+    byService: 'By service',
+    periodTotal: 'Period total',
+    lastPeriod: 'Last period',
+  },
+
+  recommendations: {
+    title: 'AWS purchase recommendations',
+    sub: (lookback: number, term: number) =>
+      `${term}-year No Upfront, from a ${lookback}-day lookback. AWS's own figures, reported rather than endorsed.`,
+    caveat:
+      'These come from Cost Explorer Recommendations. A commitment purchase cannot be undone, so re-verify usage before acting — and note that the vendor recommending the purchase is the one selling it.',
+    colTarget: 'Target',
+    colQuantity: 'Recommended',
+    colOnDemand: 'Monthly on-demand',
+    colCommitment: 'Monthly commitment',
+    colSavings: 'Monthly saving',
+    colRate: 'Saving rate',
+    total: 'Total',
+    perYear: (amount: string) => `≈ ${amount} / year`,
+    none: 'AWS has no purchase recommendation for this account right now.',
+    unavailable:
+      'Purchase recommendations need ce:GetSavingsPlansPurchaseRecommendation and ce:GetReservationPurchaseRecommendation, which this deployment has not been granted.',
+  },
+
   commitments: {
     title: 'Commitments',
     description:
@@ -286,13 +354,16 @@ export const en = {
     utilizationStat: 'Average utilization',
     utilizationFoot: 'of commitment consumed',
 
+    lossChartTitle: 'Loss structure over time',
+    lossChartSub:
+      'Unused commitment against uncovered on-demand, on one money axis. When the two cross over, the right action reverses — a single netted figure would draw a flat line through that and recommend nothing.',
     lossTitle: 'Loss structure',
     lossSub:
       'Two different mistakes, never netted. Money already spent on cover you did not use, against a discount you were eligible for and did not take.',
     unusedCommitment: 'Unused commitment',
-    unusedFoot: 'paid for, not consumed',
+    unusedFoot: 'money burnt — paid for, not consumed',
     uncoveredOnDemand: 'Uncovered on-demand',
-    uncoveredFoot: 'eligible, not covered',
+    uncoveredFoot: 'discount missed — eligible, not covered',
     savings: 'Realized savings',
     savingsFoot: 'against on-demand rates',
     postureOver: 'Over-committed — you are paying for cover you do not use.',

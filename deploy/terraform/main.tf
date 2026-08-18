@@ -98,6 +98,8 @@ data "aws_iam_policy_document" "cost_read" {
       "ce:GetSavingsPlansCoverage",
       "ce:GetReservationUtilization",
       "ce:GetReservationCoverage",
+      "ce:GetSavingsPlansPurchaseRecommendation",
+      "ce:GetReservationPurchaseRecommendation",
       "ce:ListCostCategoryDefinitions",
     ]
     resources = ["*"]

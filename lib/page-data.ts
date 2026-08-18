@@ -20,9 +20,27 @@ export interface PageContext {
   readonly t: Dictionary
   /** Bound to this request's language and the dataset currency. */
   readonly fmt: Formatters
+  /** Series to chart before folding the rest into "Other". */
+  readonly topN: number
 }
 
 export type SearchParams = Record<string, string | string[] | undefined>
+
+/**
+ * How many series to chart.
+ *
+ * `all` is capped rather than honoured literally: the categorical palette has
+ * eight validated slots, and beyond about sixteen bands a stacked chart stops
+ * being readable regardless of colour. The cap is applied here so no screen has
+ * to remember it.
+ */
+const MAX_TOP_N = 16
+
+function resolveTopN(raw: string | undefined): number {
+  if (raw === 'all') return MAX_TOP_N
+  const parsed = Number(raw)
+  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, MAX_TOP_N) : 8
+}
 
 function first(params: SearchParams, key: string): string | undefined {
   const value = params[key]
@@ -54,6 +72,7 @@ export async function getPageContext(searchParams: SearchParams): Promise<PageCo
     locale: translation.locale,
     t: translation.t,
     fmt: createFormatters(translation.locale, meta.currency),
+    topN: resolveTopN(first(searchParams, 'top')),
   }
 }
 

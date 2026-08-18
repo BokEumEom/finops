@@ -7,7 +7,7 @@ import type { DateRange, Grain } from '@finops/focus'
  * adding a language cannot leave one dropdown in the wrong one — and so this
  * module, which does date arithmetic, stops owning presentation.
  */
-export type RangePresetId = '7d' | '30d' | '90d' | '6m' | '12m'
+export type RangePresetId = '7d' | '30d' | '90d' | '6m' | '12m' | '13m'
 
 export interface RangePreset {
   readonly id: RangePresetId
@@ -26,6 +26,9 @@ export const RANGE_PRESETS: readonly RangePreset[] = [
   { id: '90d', days: 90, grain: 'daily' },
   { id: '6m', days: 183, grain: 'monthly' },
   { id: '12m', days: 365, grain: 'monthly' },
+  // The dataset's full history. The reference report calls this "전체 19개월";
+  // here the span is whatever the source holds, so the label says "all".
+  { id: '13m', days: 400, grain: 'monthly' },
 ]
 
 export const DEFAULT_RANGE_ID: RangePresetId = '30d'
@@ -43,18 +46,48 @@ function shift(iso: string, days: number): string {
   return new Date(date.getTime() + days * 86_400_000).toISOString().slice(0, 10)
 }
 
-/** Resolve a preset against the dataset's end date. End is exclusive. */
+/**
+ * Resolve a preset against the dataset's end date. End is exclusive.
+ *
+ * A monthly range starts on the 1st. Two reasons, and the second is the one that
+ * made this a bug rather than a nicety:
+ *
+ * 1. A "last 12 months" view starting on the 14th has a partial bucket at each
+ *    end, and a short first bar reads as low spending rather than as a month
+ *    that had already begun.
+ * 2. **Cost Explorer refuses it.** Beyond roughly fourteen months it returns
+ *    `ValidationException: your start date needs to be the first day of the
+ *    month`, so the longest preset failed with a 500 against a live account
+ *    while working perfectly against the seeded store.
+ */
 export function resolveRange(preset: RangePreset, datasetEnd: string): DateRange {
-  return { start: shift(datasetEnd, -preset.days), end: datasetEnd }
+  const start = shift(datasetEnd, -preset.days)
+  return {
+    start: preset.grain === 'monthly' ? `${start.slice(0, 7)}-01` : start,
+    end: datasetEnd,
+  }
 }
 
-/** The immediately preceding window of equal length, for period-over-period comparison. */
+/**
+ * The immediately preceding window of equal length.
+ *
+ * Snaps to the 1st when the range it is derived from does, for the same reason
+ * `resolveRange` does: Cost Explorer rejects a long range that starts mid-month.
+ *
+ * The caller still has to handle this returning something the provider cannot
+ * serve at all — the prior year of a twelve-month range is twenty-four months
+ * back, and Cost Explorer keeps thirteen. That is a fact about the API, not a
+ * bug to route around here, and the Overview degrades to "no comparison"
+ * rather than failing.
+ */
 export function previousRange(range: DateRange): DateRange {
   const start = new Date(`${range.start}T00:00:00Z`).getTime()
   const end = new Date(`${range.end}T00:00:00Z`).getTime()
   const span = end - start
+  const previousStart = new Date(start - span).toISOString().slice(0, 10)
+
   return {
-    start: new Date(start - span).toISOString().slice(0, 10),
+    start: range.start.endsWith('-01') ? `${previousStart.slice(0, 7)}-01` : previousStart,
     end: range.start,
   }
 }

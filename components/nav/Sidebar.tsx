@@ -56,6 +56,17 @@ const ANALYSE: readonly NavItem[] = [
     ),
   },
   {
+    href: '/changes',
+    label: 'changes',
+    icon: icon(
+      <>
+        <path d="M2 11.5l3.5-4 3 2.5L14 4.5" />
+        <path d="M10.5 4.5H14v3.5" />
+        <path d="M2 13.5h12" />
+      </>,
+    ),
+  },
+  {
     href: '/allocation',
     label: 'allocation',
     icon: icon(

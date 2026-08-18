@@ -23,9 +23,12 @@ export interface FilterOption {
  */
 export function FilterBar({
   showMetric = true,
+  showTopN = false,
   extra,
 }: {
   showMetric?: boolean
+  /** Top-N selector, for screens that rank or stack by service. */
+  showTopN?: boolean
   extra?: readonly {
     param: string
     label: string
@@ -82,6 +85,23 @@ export function FilterBar({
                 {t.metrics[column]}
               </option>
             ))}
+          </select>
+        </label>
+      ) : null}
+
+      {showTopN ? (
+        <label className="control">
+          <span className="control-label">{t.filtersExtra.topN}</span>
+          <select
+            value={params.get('top') ?? '8'}
+            onChange={(e) => setParam('top', e.target.value)}
+          >
+            {['5', '8', '10', '15'].map((n) => (
+              <option key={n} value={n}>
+                Top {n}
+              </option>
+            ))}
+            <option value="all">{t.filtersExtra.all}</option>
           </select>
         </label>
       ) : null}

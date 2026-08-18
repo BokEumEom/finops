@@ -18,7 +18,7 @@ closes, a decision changes, or a known gap opens or closes.
 | **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · **M4 commitments** |
 | **Next up** | Overview redesign, or M5/M7 — nothing left has a date (see §7) |
 | **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
-| **Tests** | 154 passing across 13 files |
+| **Tests** | 167 passing across 15 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
 
 ### Run it
@@ -36,8 +36,11 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
 
 ## 2. What is built and verified
 
-- **Eight screens** — Overview, Explorer, Allocation, Coverage, Budgets,
-  Commitments, Anomalies, Connections. All render from either source.
+- **Nine screens** — Overview, Change analysis, Explorer, Allocation, Coverage,
+  Budgets, Commitments, Anomalies, Connections. All render from either source.
+- **Change analysis** — period-over-period rate, a contribution waterfall that
+  reconciles to the delta, and increase/decrease driver tables. Defaults to the
+  last *complete* period, because a part-month reads as a collapse in spend.
 - **Two interchangeable data sources** behind one `CostSource` contract:
   a seeded 111,162-row FOCUS dataset, and live AWS Cost Explorer.
 - **AWS adapter** — Cost Explorer → FOCUS. `NetAmortizedCost` → `EffectiveCost`.
@@ -127,8 +130,8 @@ tense and it read as shipped.
 | MCP tool descriptions are English-only | — | The UI is translated; the agent-facing surface is not |
 | Locale is not in the URL | — | A shared link cannot force a language (deliberate — see i18n/locales.ts) |
 | AWS deploy templates never deployed | — | `cfn-lint` passes; the trust policies are unexercised |
-| Commitment purchase recommendations | — | Deliberate: this surfaces facts, not a vendor's advice about buying from that vendor |
 | Reservations are listed for one region only | — | An estate with RIs in several regions under-reports. Savings Plans are global and unaffected |
+| RDS deep-dive (single-service cost decomposition) | — | The reference report has one; here that question belongs to Explorer |
 | Reservation utilization is missing from AWS figures | — | Cost Explorer returns `UtilizationsByTime: []` for this account. Named on screen; the real saving is higher than shown |
 
 ---
@@ -274,6 +277,9 @@ running something rather than by reading it.
 | The hub role always took the Vercel OIDC path | A container setting `FINOPS_AWS_HUB_ROLE_ARN` — the natural thing for multi-account — failed looking for a token that host never issues, and the error said nothing about why. Every test passed, because none ran off Vercel. |
 | The exposure warning keyed on `VERCEL_ENV` | So the one guard against publishing a cloud bill was inert on exactly the hosts where the port is most likely to be open. |
 | Connections claimed "OIDC federation" everywhere | True on one host of four, printed on the screen people open when credentials are not working. |
+| The longest range 500'd against a live account | Cost Explorer refuses a long range that does not start on the 1st. The seeded store accepts any date, so every test passed. Monthly ranges snap to month boundaries now — which also removes the partial first bucket that made month one look cheap. |
+| The change page defaulted to a part-month | The last bucket ends today, so the default view headlined "−46.9%" against a month that was eighteen days old. Not a misleading bar — a misleading *page*, since the waterfall and both driver tables inherited the period. |
+| A missing comparison took down the whole Overview | The prior window of a 12-month range is 24 months back and Cost Explorer keeps 13. Losing one figure blanked the dashboard; it degrades to "no comparison" now. |
 | The merge step could not represent 100% utilization | It reconstructed denominators by inverting ratios — `unused / (1 - 1)` — so a *fully-used* Savings Plan reported no commitment at all, with a blank utilization beside $318 of real savings. The seeded estate never reaches 100%, so only live data hit it. Ratios cannot be merged; the amounts they came from can. |
 | RDS reservations were priced at $0/month | No Upfront reports `UsagePrice: 0.0` and puts the rate in `RecurringCharges`. Every reservation in the real account priced as free, and the expiry screen would have announced that $0 of cover was about to end. |
 | The reservation-gap check accepted coverage as proof of utilization | The account returns reservation *coverage* and an empty *utilization*, so an "either" check passed and the missing savings stayed hidden behind labels claiming to include them. |

@@ -7,11 +7,14 @@ import {
   groupByExpiry,
   recentMonthlyRates,
   summarizeLoss,
+  summarizeRecommendations,
   type Commitment,
+  type PurchaseRecommendation,
   type PaymentOption,
 } from '@finops/core'
 import { Legend } from '@/components/chart/Legend'
 import { RatioChart, RatioTableView } from '@/components/chart/RatioChart'
+import { StackedColumns } from '@/components/chart/StackedColumns'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
 import { StatTile } from '@/components/ui/StatTile'
@@ -70,6 +73,14 @@ export default async function CommitmentsPage({
       values: report.periods.map((p) => p.utilization),
     },
   ]
+
+  const lossSeries = [
+    { key: t.commitments.unusedCommitment, color: 'var(--series-8)' },
+    { key: t.commitments.uncoveredOnDemand, color: 'var(--series-5)' },
+  ]
+
+  const recommendations = report.recommendations ?? []
+  const recommendationTotal = summarizeRecommendations(recommendations)
 
   const paymentLabels: Record<PaymentOption, string> = {
     NoUpfront: t.commitments.paymentNoUpfront,
@@ -189,6 +200,30 @@ export default async function CommitmentsPage({
             grain={grain}
             caption={t.commitments.coverageTitle}
           />
+        </Card>
+      </div>
+
+      {/*
+        The two losses over time, side by side on one money axis. The reference
+        estate's pair crossed over: too much commitment through late 2025, too
+        little from mid-2026. A single netted figure would have shown a flat line
+        through the middle of that and recommended nothing.
+      */}
+      <div className="grid" style={{ marginBottom: 16 }}>
+        <Card title={t.commitments.lossChartTitle} subtitle={t.commitments.lossChartSub}>
+          <StackedColumns
+            data={report.periods.map((p) => ({
+              period: p.period,
+              values: {
+                [t.commitments.unusedCommitment]: p.unusedCommitment,
+                [t.commitments.uncoveredOnDemand]: p.uncoveredOnDemand,
+              },
+            }))}
+            series={lossSeries}
+            currency={meta.currency}
+            grain={grain}
+          />
+          <Legend series={lossSeries} />
         </Card>
       </div>
 
@@ -329,6 +364,92 @@ export default async function CommitmentsPage({
           </div>
         )}
       </Card>
+
+      <div style={{ marginTop: 16 }}>
+        <Card
+          title={t.recommendations.title}
+          subtitle={t.recommendations.sub(
+            recommendations[0]?.lookbackDays ?? 60,
+            recommendations[0]?.termYears ?? 1,
+          )}
+        >
+          {recommendations.length === 0 ? (
+            <p style={{ color: 'var(--ink-muted)', fontSize: 13, margin: 0 }}>
+              {t.recommendations.none}
+            </p>
+          ) : (
+            <>
+              <div className="table-wrap">
+                <table className="data">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t.recommendations.colTarget}</th>
+                      <th scope="col" style={{ textAlign: 'right' }}>
+                        {t.recommendations.colQuantity}
+                      </th>
+                      <th scope="col" style={{ textAlign: 'right' }}>
+                        {t.recommendations.colOnDemand}
+                      </th>
+                      <th scope="col" style={{ textAlign: 'right' }}>
+                        {t.recommendations.colCommitment}
+                      </th>
+                      <th scope="col" style={{ textAlign: 'right' }}>
+                        {t.recommendations.colSavings}
+                      </th>
+                      <th scope="col" style={{ textAlign: 'right' }}>
+                        {t.recommendations.colRate}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recommendations.map((rec: PurchaseRecommendation) => (
+                      <tr key={rec.id}>
+                        <td className="name">
+                          <span style={{ color: 'var(--ink-muted)', fontSize: 12 }}>{rec.type}</span>{' '}
+                          {rec.target}
+                        </td>
+                        <td className="num" style={{ color: 'var(--ink-2)' }}>
+                          {rec.quantity !== undefined
+                            ? fmt.count(rec.quantity)
+                            : rec.hourlyCommitment !== undefined
+                              ? `${fmt.currency(rec.hourlyCommitment)}/h`
+                              : '—'}
+                        </td>
+                        <td className="num">{fmt.currency(rec.monthlyOnDemandCost)}</td>
+                        <td className="num">{fmt.currency(rec.monthlyCommitmentCost)}</td>
+                        <td className="num" style={{ fontWeight: 600, color: 'var(--good)' }}>
+                          {fmt.currency(rec.monthlySavings)}
+                        </td>
+                        <td className="num">{fmt.percent(rec.savingsRate, 0)}</td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <td className="name" style={{ fontWeight: 600 }}>
+                        {t.recommendations.total}
+                      </td>
+                      <td className="num" />
+                      <td className="num" />
+                      <td className="num" />
+                      <td className="num" style={{ fontWeight: 600 }}>
+                        {fmt.currency(recommendationTotal.monthlySavings)}
+                      </td>
+                      <td className="num" style={{ color: 'var(--ink-muted)' }}>
+                        {t.recommendations.perYear(fmt.currency(recommendationTotal.annualSavings))}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* A commitment purchase is irreversible, and the party
+                  recommending it is the party selling it. Both belong on screen. */}
+              <p style={{ margin: '14px 0 0', fontSize: 12, color: 'var(--ink-muted)' }}>
+                {t.recommendations.caveat}
+              </p>
+            </>
+          )}
+        </Card>
+      </div>
     </>
   )
 }

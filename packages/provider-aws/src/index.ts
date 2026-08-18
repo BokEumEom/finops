@@ -3,6 +3,7 @@ export type { AwsProviderOptions } from './adapter'
 export { AwsCostSource } from './source'
 export type { AwsSourceOptions } from './source'
 export { listAwsBudgets } from './budgets'
+export { listPurchaseRecommendations } from './recommendations'
 export {
   assumeMemberRole,
   resolveHostCredentials,

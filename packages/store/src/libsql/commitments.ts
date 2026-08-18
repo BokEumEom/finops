@@ -1,5 +1,10 @@
 import type { Client } from '@libsql/client'
-import type { Commitment, CommitmentPeriod, CommitmentReport } from '@finops/core'
+import type {
+  Commitment,
+  CommitmentPeriod,
+  CommitmentReport,
+  PurchaseRecommendation,
+} from '@finops/core'
 import type { DateRange, Grain } from '@finops/focus'
 import { num, str } from './client'
 
@@ -123,10 +128,81 @@ export async function queryCommitmentReport(
   range: DateRange,
   grain: Grain,
 ): Promise<CommitmentReport> {
-  const [commitments, periods] = await Promise.all([
+  const [commitments, periods, recommendations] = await Promise.all([
     queryCommitments(client),
     queryCommitmentPeriods(client, range, grain),
+    queryRecommendations(client, range),
   ])
 
-  return { commitments, periods }
+  return { commitments, periods, recommendations }
+}
+
+/**
+ * Synthetic purchase recommendations for the seeded demo.
+ *
+ * Derived from the estate's own uncovered eligible spend rather than invented,
+ * so the suggested purchases are proportionate to the gap the coverage chart
+ * shows one card above. A demo that recommends buying $40k of commitment against
+ * $400 of uncovered spend teaches the reader to distrust the whole screen.
+ *
+ * The discount rates are the published ranges for one-year No Upfront: Savings
+ * Plans around 20%, RDS reservations around 30%.
+ */
+const SEED_DISCOUNT = { savingsPlan: 0.2, reservation: 0.31 } as const
+
+export async function queryRecommendations(
+  client: Client,
+  range: DateRange,
+): Promise<readonly PurchaseRecommendation[]> {
+  const eligible = ELIGIBLE_CATEGORIES.map(() => '?').join(', ')
+
+  const result = await client.execute({
+    sql: `
+      SELECT service_name, service_category, SUM(effective_cost) AS uncovered
+      FROM focus_charge
+      WHERE charge_period_start >= ? AND charge_period_start < ?
+        AND commitment_discount_id IS NULL
+        AND charge_category = 'Usage'
+        AND service_category IN (${eligible})
+      GROUP BY service_name, service_category
+      HAVING uncovered > 0
+      ORDER BY uncovered DESC
+      LIMIT 5
+    `,
+    args: [range.start, range.end, ...ELIGIBLE_CATEGORIES],
+  })
+
+  const days = Math.max(
+    1,
+    Math.round(
+      (Date.parse(`${range.end}T00:00:00Z`) - Date.parse(`${range.start}T00:00:00Z`)) / 86_400_000,
+    ),
+  )
+
+  return result.rows.map((row, index) => {
+    const service = str(row['service_name'])
+    const isDatabase = str(row['service_category']) === 'Databases'
+    const discount = isDatabase ? SEED_DISCOUNT.reservation : SEED_DISCOUNT.savingsPlan
+
+    // Recommend against the steady-state portion only. Committing to a peak is
+    // how estates end up paying for cover they never use, which is the failure
+    // the loss chart on the same screen is about.
+    const monthlyOnDemandCost = (num(row['uncovered']) / days) * 30.436875 * 0.7
+    const monthlySavings = monthlyOnDemandCost * discount
+
+    return {
+      id: `seed-rec-${index}`,
+      target: service,
+      type: isDatabase ? 'RDS Reserved Instance' : 'Compute Savings Plan',
+      ...(isDatabase ? { quantity: Math.max(1, Math.round(monthlyOnDemandCost / 250)) } : {}),
+      ...(isDatabase ? {} : { hourlyCommitment: (monthlyOnDemandCost - monthlySavings) / 730 }),
+      paymentOption: 'NoUpfront' as const,
+      termYears: 1,
+      monthlyOnDemandCost,
+      monthlyCommitmentCost: monthlyOnDemandCost - monthlySavings,
+      monthlySavings,
+      savingsRate: discount,
+      lookbackDays: 60,
+    }
+  })
 }

@@ -87,6 +87,8 @@ export interface CommitmentPeriod {
 export interface CommitmentReport {
   readonly commitments: readonly Commitment[]
   readonly periods: readonly CommitmentPeriod[]
+  /** What AWS suggests buying. Empty when the permission is absent. */
+  readonly recommendations?: readonly PurchaseRecommendation[]
   /**
    * Set when the provider could answer some questions and not others — a partial
    * report is useful, a silently incomplete one is not.
@@ -317,4 +319,41 @@ export function summarizeLoss(periods: readonly CommitmentPeriod[]): LossSummary
           ? 'over-committed'
           : 'under-committed',
   }
+}
+
+/**
+ * A purchase AWS suggests, with the arithmetic it is based on.
+ *
+ * ADR-0008 deferred this on the grounds that the project surfaces facts rather
+ * than relaying a vendor's advice about buying from that vendor. That objection
+ * still stands and is why every field here is a *number AWS reported*, not a
+ * verdict: the on-demand cost, the commitment cost, the difference, and the
+ * lookback the estimate was drawn from. A practitioner can disagree with the
+ * recommendation and still use the figures.
+ */
+export interface PurchaseRecommendation {
+  readonly id: string
+  /** What it covers — an instance family, or the Savings Plan type. */
+  readonly target: string
+  readonly type: string
+  /** Units for a reservation; hourly commitment for a Savings Plan. */
+  readonly quantity?: number
+  readonly hourlyCommitment?: number
+  readonly paymentOption: PaymentOption
+  readonly termYears: number
+  readonly monthlyOnDemandCost: number
+  readonly monthlyCommitmentCost: number
+  readonly monthlySavings: number
+  /** 0..1 against the on-demand cost. */
+  readonly savingsRate: number
+  /** Days of usage the estimate was drawn from. */
+  readonly lookbackDays: number
+}
+
+/** Totals for a recommendation set. Always shown beside the rows, never instead. */
+export function summarizeRecommendations(
+  recommendations: readonly PurchaseRecommendation[],
+): { readonly monthlySavings: number; readonly annualSavings: number } {
+  const monthlySavings = recommendations.reduce((sum, r) => sum + r.monthlySavings, 0)
+  return { monthlySavings, annualSavings: monthlySavings * 12 }
 }

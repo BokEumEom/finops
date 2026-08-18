@@ -1,3 +1,4 @@
+import { SmallMultiples } from '@/components/chart/SmallMultiples'
 import { BarList } from '@/components/chart/BarList'
 import { Legend } from '@/components/chart/Legend'
 import { StackedColumns } from '@/components/chart/StackedColumns'
@@ -8,7 +9,7 @@ import { FilterBar } from '@/components/ui/FilterBar'
 import { StatTile } from '@/components/ui/StatTile'
 import Link from 'next/link'
 import { groupByExpiry } from '@finops/core'
-import { MAX_SERIES, OTHER_LABEL, buildColorScale, orderSeries } from '@/lib/colors'
+import { OTHER_LABEL, buildColorScale, orderSeries } from '@/lib/colors'
 import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
 import { previousRange } from '@/lib/ranges'
 import { getSource } from '@/lib/source'
@@ -23,7 +24,7 @@ export default async function OverviewPage({
   searchParams: Promise<SearchParams>
 }) {
   const context = await getPageContext(await searchParams)
-  const { range, grain, metric, currency, meta, t, fmt } = context
+  const { range, grain, metric, currency, meta, t, fmt, topN } = context
   const metricLabel = t.metrics[metric]
   const store = getSource()
   const prior = previousRange(range)
@@ -31,7 +32,10 @@ export default async function OverviewPage({
   const [total, priorTotal, listTotal, billedTotal, trend, byService, priorByService, coverage, anomalies, commitmentReport] =
     await Promise.all([
       store.totalCost(range, metric),
-      store.totalCost(prior, metric),
+      // The prior window can fall outside what the provider keeps — the year
+      // before a twelve-month range is twenty-four months back and Cost Explorer
+      // holds thirteen. Losing the comparison must not lose the dashboard.
+      store.totalCost(prior, metric).catch(() => null),
       store.totalCost(range, 'ListCost'),
       store.totalCost(range, 'BilledCost'),
       store.queryCosts({ range, metric, grain, groupBy: [], filters: [] }),
@@ -41,15 +45,18 @@ export default async function OverviewPage({
         grain,
         groupBy: ['ServiceName'],
         filters: [],
-        limit: MAX_SERIES,
+        limit: topN,
       }),
-      store.queryCosts({ range: prior, metric, grain, groupBy: ['ServiceName'], filters: [] }),
+      store
+        .queryCosts({ range: prior, metric, grain, groupBy: ['ServiceName'], filters: [] })
+        .catch(() => ({ rows: [] })),
       store.tagCoverage(range, metric, ['team', 'service', 'env']),
       store.listAnomalies(),
       store.commitments(range, grain),
     ])
 
-  const delta = priorTotal > 0 ? (total - priorTotal) / priorTotal : 0
+  const hasComparison = priorTotal !== null && priorTotal > 0
+  const delta = hasComparison ? (total - (priorTotal ?? 0)) / (priorTotal ?? 1) : 0
   const dailyRunRate = total / Math.max(1, trend.rows.length)
 
   // Effective savings rate: how much the negotiated and committed rates actually
@@ -96,7 +103,7 @@ export default async function OverviewPage({
         description={t.overview.description(range.start, range.end, metricLabel)}
       />
 
-      <FilterBar />
+      <FilterBar showTopN />
 
       <ExposureNotice meta={meta} />
       <SeedNotice meta={meta} />
@@ -118,6 +125,7 @@ export default async function OverviewPage({
           <div className="stat-foot" style={{ marginTop: 10 }}>
             <span
               className={`delta ${delta > 0 ? 'delta-up' : delta < 0 ? 'delta-down' : 'delta-flat'}`}
+              hidden={!hasComparison}
             >
               <span aria-hidden>{delta > 0 ? '↑' : delta < 0 ? '↓' : '→'}</span>
               {fmt.percent(Math.abs(delta))}
@@ -234,6 +242,40 @@ export default async function OverviewPage({
         </Card>
       </div>
 
+      <div className="grid grid-2" style={{ marginBottom: 16 }}>
+        <Card title={t.overview.topServicesTitle} subtitle={t.overview.topServicesSub}>
+          <SmallMultiples
+            periods={composition.map((c) => c.period)}
+            series={serviceRanking
+              .filter((s) => s.key !== OTHER_LABEL)
+              .slice(0, 5)
+              .map((s) => ({
+                key: s.key,
+                color: colorFor(s.key),
+                total: s.cost,
+                values: composition.map((period) => period.values[s.key] ?? 0),
+              }))}
+            grain={grain}
+            currency={currency}
+          />
+        </Card>
+
+        <Card title={t.overview.rankingTitle} subtitle={t.overview.rankingSub}>
+          <BarList
+            currency={currency}
+            items={series
+              .filter((s) => s.key !== OTHER_LABEL)
+              .map((s) => ({
+                key: s.key,
+                label: s.key,
+                value: serviceRanking.find((r) => r.key === s.key)?.cost ?? 0,
+                color: s.color,
+              }))}
+            emptyMessage={t.common.noData}
+          />
+        </Card>
+      </div>
+
       <div className="grid grid-2">
         <Card
           title={t.overview.compositionTitle}
@@ -273,7 +315,9 @@ export default async function OverviewPage({
             }))}
           />
           <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: '16px 0 0' }}>
-            {t.overview.moversTotals(fmt.compact(priorTotal), fmt.compact(total))}
+            {hasComparison
+              ? t.overview.moversTotals(fmt.compact(priorTotal ?? 0), fmt.compact(total))
+              : t.overview.noComparison}
           </p>
         </Card>
       </div>

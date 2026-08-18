@@ -44,10 +44,13 @@ describe('dictionaries', () => {
   })
 
   it('translate every plain string rather than copying the English', () => {
-    // The only two that legitimately match: a product name and a spec term.
-    // Verified exhaustively rather than guessed — a wider allowlist would make
-    // this test pass for the wrong reason.
-    const sharedByDesign = new Set(['nav.brand', 'columns.SkuId'])
+    // Legitimately identical, verified exhaustively rather than guessed — a
+    // wider allowlist would make this test pass for the wrong reason.
+    //   nav.brand      a product name
+    //   columns.SkuId  a spec term
+    //   filtersExtra.topN  "Top N" is what Korean cost reports write, including
+    //                      the reference this dashboard was built against
+    const sharedByDesign = new Set(['nav.brand', 'columns.SkuId', 'filtersExtra.topN'])
 
     const untranslated = enEntries
       .filter(([key, value]) => typeof value === 'string' && !sharedByDesign.has(key))

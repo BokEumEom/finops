@@ -220,6 +220,7 @@ export class AwsCostSource implements CostSource {
     )
 
     const commitments = reports.flatMap((r) => r.commitments)
+    const recommendations = reports.flatMap((r) => r.recommendations ?? [])
     const unavailable = reports.map((r) => r.unavailable).filter(Boolean)
 
     // Sum the amounts and recompute the ratios from them.
@@ -276,6 +277,9 @@ export class AwsCostSource implements CostSource {
         (a, b) => a.endDate.localeCompare(b.endDate) || b.monthlyCommitment - a.monthlyCommitment,
       ),
       periods,
+      ...(recommendations.length > 0
+        ? { recommendations: [...recommendations].sort((a, b) => b.monthlySavings - a.monthlySavings) }
+        : {}),
       ...(unavailable.length > 0 ? { unavailable: unavailable.join(' ') } : {}),
     }
   }

@@ -25,6 +25,7 @@ export {
   nonRenewalImpact,
   recentMonthlyRates,
   summarizeLoss,
+  summarizeRecommendations,
 } from './commitment'
 export type {
   Commitment,
@@ -37,7 +38,11 @@ export type {
   LossSummary,
   MonthlyRates,
   PaymentOption,
+  PurchaseRecommendation,
 } from './commitment'
+
+export { explainChange, foldContributions, periodChanges } from './change'
+export type { ChangeBreakdown, Contribution, PeriodChange, PeriodTotal } from './change'
 
 export { detectHost } from './host'
 export type { HostInfo, HostPlatform } from './host'
