@@ -7,6 +7,7 @@ import {
   groupByExpiry,
   monthlyRate,
   nonRenewalImpact,
+  recentMonthlyRates,
   summarizeLoss,
   type Commitment,
   type CommitmentPeriod,
@@ -164,12 +165,75 @@ describe('monthlyRate', () => {
   })
 })
 
+describe('recentMonthlyRates', () => {
+  const p = (period: string, savings: number, unused: number): CommitmentPeriod => ({
+    period,
+    savings,
+    unusedCommitment: unused,
+    uncoveredOnDemand: 0,
+    committedAmount: 0,
+    coveredAmount: 0,
+  })
+
+  it('follows the current rate rather than the window average', () => {
+    // Real shape from account 571279452153: savings ramped from $90 to $318 a
+    // month while unused commitment fell to zero. Averaging the whole window
+    // reported a fifth of the real exposure — a number about a company that no
+    // longer exists.
+    const year = [
+      p('2025-09', 20, 150),
+      p('2025-10', 30, 160),
+      p('2026-03', 90, 179),
+      p('2026-04', 134, 135),
+      p('2026-05', 233, 66),
+      p('2026-06', 308, 0),
+      p('2026-07', 318, 0),
+      p('2026-08', 162, 1), // partial: the range ends mid-month
+    ]
+
+    const rates = recentMonthlyRates(year, { excludeLast: true })
+
+    // The last bucket is dropped and the three before it averaged.
+    expect(rates.savings).toBeCloseTo((233 + 308 + 318) / 3, 4)
+    expect(rates.unusedCommitment).toBeCloseTo((66 + 0 + 0) / 3, 4)
+
+    const windowAverage = year.reduce((sum, x) => sum + x.savings, 0) / year.length
+    expect(rates.savings).toBeGreaterThan(windowAverage * 1.5)
+  })
+
+  it('drops a partial final period when the caller says there is one', () => {
+    const series = [p('2026-06', 300, 0), p('2026-07', 300, 0), p('2026-08', 30, 0)]
+    expect(recentMonthlyRates(series, { months: 2, excludeLast: true }).savings).toBe(300)
+  })
+
+  it('keeps a complete final period', () => {
+    // A range ending on the 1st has a complete final month. Dropping it there
+    // discards the most relevant data point and understates the exposure again,
+    // in the opposite direction from the bug it was meant to fix.
+    const series = [p('2026-05', 233, 0), p('2026-06', 308, 0), p('2026-07', 318, 0)]
+    const kept = recentMonthlyRates(series, { excludeLast: false })
+
+    expect(kept.savings).toBeCloseTo((233 + 308 + 318) / 3, 4)
+    expect(kept.savings).toBeGreaterThan(recentMonthlyRates(series, { excludeLast: true }).savings)
+  })
+
+  it('keeps the only period rather than returning nothing', () => {
+    expect(recentMonthlyRates([p('2026-07', 318, 0)], { excludeLast: true }).savings).toBe(318)
+  })
+
+  it('returns zero for an empty series instead of dividing by it', () => {
+    expect(recentMonthlyRates([])).toEqual({ savings: 0, unusedCommitment: 0 })
+  })
+})
+
 describe('summarizeLoss', () => {
   const period = (overrides: Partial<CommitmentPeriod>): CommitmentPeriod => ({
     period: '2026-07',
     unusedCommitment: 0,
     uncoveredOnDemand: 0,
     savings: 0,
+    committedAmount: 0,
+    coveredAmount: 0,
     ...overrides,
   })
 
@@ -210,10 +274,11 @@ describe('averageRatio', () => {
   it('ignores periods where the question did not apply', () => {
     // A month with nothing eligible has undefined coverage, not 0% coverage.
     // Averaging it as zero drags the figure down and invents a problem.
+    const blank = { unusedCommitment: 0, uncoveredOnDemand: 0, savings: 0, committedAmount: 0, coveredAmount: 0 }
     const periods: CommitmentPeriod[] = [
-      { period: '1', coverage: 0.95, unusedCommitment: 0, uncoveredOnDemand: 0, savings: 0 },
-      { period: '2', unusedCommitment: 0, uncoveredOnDemand: 0, savings: 0 },
-      { period: '3', coverage: 0.64, unusedCommitment: 0, uncoveredOnDemand: 0, savings: 0 },
+      { period: '1', coverage: 0.95, ...blank },
+      { period: '2', ...blank },
+      { period: '3', coverage: 0.64, ...blank },
     ]
     expect(averageRatio(periods, (p) => p.coverage)).toBeCloseTo(0.795, 5)
   })
@@ -221,7 +286,16 @@ describe('averageRatio', () => {
   it('returns undefined rather than zero when nothing applied', () => {
     expect(
       averageRatio(
-        [{ period: '1', unusedCommitment: 0, uncoveredOnDemand: 0, savings: 0 }],
+        [
+          {
+            period: '1',
+            unusedCommitment: 0,
+            uncoveredOnDemand: 0,
+            savings: 0,
+            committedAmount: 0,
+            coveredAmount: 0,
+          },
+        ],
         (p) => p.coverage,
       ),
     ).toBeUndefined()

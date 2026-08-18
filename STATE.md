@@ -18,7 +18,7 @@ closes, a decision changes, or a known gap opens or closes.
 | **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · **M4 commitments** |
 | **Next up** | Overview redesign, or M5/M7 — nothing left has a date (see §7) |
 | **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
-| **Tests** | 133 passing across 12 files |
+| **Tests** | 154 passing across 13 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
 
 ### Run it
@@ -80,6 +80,28 @@ without credentials and 200 with them, `/api/health` stays open through the gate
 and a seedless image with no provider configured prints the actionable
 misconfiguration message rather than a missing-table error.
 
+### Verified against account 571279452153 on 2026-08-18
+
+M4 was pointed at the real account and its figures independently reproduce a
+separately-written FinOps report on that estate:
+
+| | Report | Dashboard |
+| --- | --- | --- |
+| Commitments expiring 2026-09-08 | 4 | 4 |
+| Unused commitment, 12 months | $981 | $981.78 |
+| Uncovered on-demand, 2026-07 | $806 | $805.74 |
+| Realized savings, 2026-07 | $318 | $317.77 |
+| SP coverage trend | 95% → 64% | 94.9% → 63.9% |
+
+Total API spend for that session was roughly **$0.30**.
+
+**Known understatement:** Cost Explorer returns an empty `UtilizationsByTime`
+for this account's reservations while returning their coverage, so utilization,
+unused-commitment, and savings are Savings-Plans-only. The screen says so rather
+than presenting the figure as complete. This is why the non-renewal impact reads
+$257/month against the report's ~$620 — the reservation half is missing, not
+wrong.
+
 **Not verified end-to-end:** no ECS, EKS, or EC2 stack has been deployed. Those
 templates pass `cfn-lint` and nothing more.
 
@@ -107,7 +129,7 @@ tense and it read as shipped.
 | AWS deploy templates never deployed | — | `cfn-lint` passes; the trust policies are unexercised |
 | Commitment purchase recommendations | — | Deliberate: this surfaces facts, not a vendor's advice about buying from that vendor |
 | Reservations are listed for one region only | — | An estate with RIs in several regions under-reports. Savings Plans are global and unaffected |
-| The AWS commitment path is mock-tested only | — | Never run against a live account; the seed path is verified end to end |
+| Reservation utilization is missing from AWS figures | — | Cost Explorer returns `UtilizationsByTime: []` for this account. Named on screen; the real saving is higher than shown |
 
 ---
 
@@ -252,6 +274,11 @@ running something rather than by reading it.
 | The hub role always took the Vercel OIDC path | A container setting `FINOPS_AWS_HUB_ROLE_ARN` — the natural thing for multi-account — failed looking for a token that host never issues, and the error said nothing about why. Every test passed, because none ran off Vercel. |
 | The exposure warning keyed on `VERCEL_ENV` | So the one guard against publishing a cloud bill was inert on exactly the hosts where the port is most likely to be open. |
 | Connections claimed "OIDC federation" everywhere | True on one host of four, printed on the screen people open when credentials are not working. |
+| The merge step could not represent 100% utilization | It reconstructed denominators by inverting ratios — `unused / (1 - 1)` — so a *fully-used* Savings Plan reported no commitment at all, with a blank utilization beside $318 of real savings. The seeded estate never reaches 100%, so only live data hit it. Ratios cannot be merged; the amounts they came from can. |
+| RDS reservations were priced at $0/month | No Upfront reports `UsagePrice: 0.0` and puts the rate in `RecurringCharges`. Every reservation in the real account priced as free, and the expiry screen would have announced that $0 of cover was about to end. |
+| The reservation-gap check accepted coverage as proof of utilization | The account returns reservation *coverage* and an empty *utilization*, so an "either" check passed and the missing savings stayed hidden behind labels claiming to include them. |
+| The impact averaged the whole window | Savings ramped $90 → $318/month over the year. Averaging twelve months answered a question about a company that no longer exists, and understated the exposure by a factor of five. |
+| `HubRoleArn` rejected the ARN its own docs produce | `get-caller-identity` returns a `user/` ARN; the pattern required `role/`. The section that exists to stop people running as administrator failed at step one. `cfn-lint` cannot see this — the template was valid, only the template *and the documentation together* were wrong. |
 | Expiry impact used portfolio-wide savings | Three commitments worth $1,528/month of a $2,438/month book reported a $19,556/month exposure — off by 16×, confidently, with nothing failing. Attribution has to be proportional or it is not attribution. |
 | The monthly rate divided by period count | A 30-day range at monthly grain has one or two *partial* buckets, so the same portfolio reported $643/month on the page and $9,637/month over MCP. Rates come from elapsed days now. |
 | The seed's commitment inventory contradicted its own charge rows | Real-account figures ($1,106/month) copied into a dataset with thirty times the spend. Every number individually plausible, the ratio between them nonsense. The inventory is derived from the generated charges now. |

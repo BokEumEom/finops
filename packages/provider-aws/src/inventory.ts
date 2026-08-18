@@ -17,7 +17,57 @@ import type { Commitment, PaymentOption } from '@finops/core'
  * recorded in ADR-0008.
  */
 
+/** AWS's own convention for a month: 8,760 / 12. Not 744. */
 const HOURS_PER_MONTH = 730
+
+const SECONDS_PER_MONTH = 60 * 60 * HOURS_PER_MONTH
+
+interface ReservationPricing {
+  readonly usagePrice?: number
+  readonly fixedPrice?: number
+  /**
+   * Normalized by the caller, because the two services disagree on the names.
+   * RDS says `RecurringChargeAmount`/`RecurringChargeFrequency`; EC2 says
+   * `Amount`/`Frequency` for the identical concept.
+   */
+  readonly recurringCharges?: readonly { amount?: number; frequency?: string }[]
+  readonly count: number
+  /** Term length in seconds, for amortizing an upfront payment. */
+  readonly durationSeconds?: number
+}
+
+/**
+ * What a reservation costs per month, across all three payment models.
+ *
+ * `UsagePrice` alone is not the answer and reads like it is. A **No Upfront**
+ * reservation reports `UsagePrice: 0.0` and puts the real rate in
+ * `RecurringCharges` — so pricing on `UsagePrice` reported **$0/month for every
+ * reservation in a real account**, and an expiry screen announcing that $0 of
+ * cover is about to end is worse than no screen.
+ *
+ *   No Upfront       RecurringCharges hourly
+ *   Partial Upfront  FixedPrice + RecurringCharges
+ *   All Upfront      FixedPrice only, amortized over the term
+ */
+export function monthlyReservationCost(pricing: ReservationPricing): {
+  monthly: number
+  hourly: number
+} {
+  const recurringHourly = (pricing.recurringCharges ?? [])
+    .filter((charge) => (charge.frequency ?? 'Hourly') === 'Hourly')
+    .reduce((sum, charge) => sum + (charge.amount ?? 0), 0)
+
+  const hourly = ((pricing.usagePrice ?? 0) + recurringHourly) * pricing.count
+
+  // An upfront payment is not a monthly charge, but ignoring it would make an
+  // All Upfront reservation look free — and it is the one whose expiry frees up
+  // the most cash.
+  const upfront = (pricing.fixedPrice ?? 0) * pricing.count
+  const termMonths = pricing.durationSeconds ? pricing.durationSeconds / SECONDS_PER_MONTH : 12
+  const amortizedUpfront = termMonths > 0 ? upfront / termMonths : 0
+
+  return { monthly: hourly * HOURS_PER_MONTH + amortizedUpfront, hourly }
+}
 
 export interface InventoryOptions {
   readonly credentials?: AwsCredentialIdentity | AwsCredentialIdentityProvider
@@ -86,10 +136,25 @@ export async function listRdsReservations(options: InventoryOptions): Promise<re
   return (response.ReservedDBInstances ?? [])
     .filter((ri) => ri.State === 'active')
     .map((ri) => {
-      const hourly = ri.UsagePrice ?? 0
       const count = ri.DBInstanceCount ?? 1
       const start = ri.StartTime ? new Date(ri.StartTime) : undefined
       const end = start ? new Date(start.getTime() + (ri.Duration ?? 0) * 1000) : undefined
+      const { monthly, hourly } = monthlyReservationCost({
+        ...(ri.UsagePrice === undefined ? {} : { usagePrice: ri.UsagePrice }),
+        ...(ri.FixedPrice === undefined ? {} : { fixedPrice: ri.FixedPrice }),
+        ...(ri.RecurringCharges
+          ? {
+              recurringCharges: ri.RecurringCharges.map((c) => ({
+                ...(c.RecurringChargeAmount === undefined ? {} : { amount: c.RecurringChargeAmount }),
+                ...(c.RecurringChargeFrequency === undefined
+                  ? {}
+                  : { frequency: c.RecurringChargeFrequency }),
+              })),
+            }
+          : {}),
+        count,
+        ...(ri.Duration === undefined ? {} : { durationSeconds: ri.Duration }),
+      })
 
       return {
         id: ri.ReservedDBInstanceId ?? 'unknown',
@@ -98,8 +163,8 @@ export async function listRdsReservations(options: InventoryOptions): Promise<re
         scope: [ri.DBInstanceClass, ri.ProductDescription].filter(Boolean).join(' '),
         paymentOption: toPaymentOption(ri.OfferingType),
         quantity: count,
-        monthlyCommitment: hourly * count * HOURS_PER_MONTH,
-        hourlyCommitment: hourly * count,
+        monthlyCommitment: monthly,
+        hourlyCommitment: hourly,
         startDate: toDate(start),
         endDate: toDate(end),
         ...(options.region ? { region: options.region } : {}),
@@ -114,8 +179,21 @@ export async function listEc2Reservations(options: InventoryOptions): Promise<re
   return (response.ReservedInstances ?? [])
     .filter((ri) => ri.State === 'active')
     .map((ri) => {
-      const hourly = ri.UsagePrice ?? 0
       const count = ri.InstanceCount ?? 1
+      const { monthly, hourly } = monthlyReservationCost({
+        ...(ri.UsagePrice === undefined ? {} : { usagePrice: ri.UsagePrice }),
+        ...(ri.FixedPrice === undefined ? {} : { fixedPrice: ri.FixedPrice }),
+        ...(ri.RecurringCharges
+          ? {
+              recurringCharges: ri.RecurringCharges.map((c) => ({
+                ...(c.Amount === undefined ? {} : { amount: c.Amount }),
+                ...(c.Frequency === undefined ? {} : { frequency: c.Frequency }),
+              })),
+            }
+          : {}),
+        count,
+        ...(ri.Duration === undefined ? {} : { durationSeconds: ri.Duration }),
+      })
 
       return {
         id: ri.ReservedInstancesId ?? 'unknown',
@@ -124,8 +202,8 @@ export async function listEc2Reservations(options: InventoryOptions): Promise<re
         scope: [ri.InstanceType, ri.ProductDescription].filter(Boolean).join(' '),
         paymentOption: toPaymentOption(ri.OfferingType),
         quantity: count,
-        monthlyCommitment: hourly * count * HOURS_PER_MONTH,
-        hourlyCommitment: hourly * count,
+        monthlyCommitment: monthly,
+        hourlyCommitment: hourly,
         startDate: toDate(ri.Start),
         endDate: toDate(ri.End),
         ...(ri.AvailabilityZone ? { region: ri.AvailabilityZone } : {}),

@@ -11,8 +11,8 @@ import { DescribeSavingsPlansCommand, SavingsplansClient } from '@aws-sdk/client
 import { DescribeReservedDBInstancesCommand, RDSClient } from '@aws-sdk/client-rds'
 import { DescribeReservedInstancesCommand, EC2Client } from '@aws-sdk/client-ec2'
 import { createApiBudget } from '@finops/core'
-import { queryCommitmentPeriods } from './commitments'
-import { listCommitments } from './inventory'
+import { queryCommitmentPeriods, queryCommitmentPeriodsWithDiagnostics } from './commitments'
+import { listCommitments, monthlyReservationCost } from './inventory'
 
 /**
  * Mocked, like every other AWS test here: Cost Explorer bills per request, so a
@@ -109,6 +109,79 @@ describe('queryCommitmentPeriods', () => {
     expect(period?.savings).toBe(120)
   })
 
+  it('survives 100% utilization', async () => {
+    // The exact response from account 571279452153 for 2026-07. A fully-used
+    // plan is the *good* case, and the merge step reconstructed denominators by
+    // inverting the ratio — `unused / (1 - 1)` — so it reported no commitment at
+    // all and left utilization blank beside $318 of real savings. The seeded
+    // estate never reaches 100%, so nothing caught it until live data did.
+    silenceCostExplorer()
+    ce.on(GetSavingsPlansUtilizationCommand).resolves({
+      SavingsPlansUtilizationsByTime: [
+        {
+          TimePeriod: { Start: '2026-07-01', End: '2026-08-01' },
+          Utilization: {
+            TotalCommitment: '1105.584',
+            UsedCommitment: '1105.584',
+            UnusedCommitment: '0.0',
+            UtilizationPercentage: '100',
+          },
+          Savings: { NetSavings: '317.7731031641' },
+        },
+      ],
+    })
+
+    const [period] = await queryCommitmentPeriods(RANGE, 'monthly', { budget: budget() })
+
+    expect(period?.utilization).toBe(1)
+    expect(period?.unusedCommitment).toBe(0)
+    // The amount is carried, not inferred, so merging across accounts can sum it.
+    expect(period?.committedAmount).toBeCloseTo(1105.584, 4)
+    expect(period?.savings).toBeCloseTo(317.7731, 4)
+  })
+
+  it('reports whether Cost Explorer returned any reservation data', async () => {
+    // Observed live: four active RDS reservations and `UtilizationsByTime: []`.
+    // Without this the coverage and utilization figures are Savings-Plans-only
+    // while the labels claim otherwise.
+    silenceCostExplorer()
+    const { reservationDataReturned } = await queryCommitmentPeriodsWithDiagnostics(
+      RANGE,
+      'monthly',
+      { budget: budget() },
+    )
+    expect(reservationDataReturned).toBe(false)
+
+    // Coverage alone does not count. This account returns reservation coverage
+    // and an empty utilization, so an "either" check passed and the missing
+    // reservation savings stayed hidden behind labels claiming to include them.
+    ce.on(GetReservationCoverageCommand).resolves({
+      CoveragesByTime: [
+        {
+          TimePeriod: { Start: '2026-07-01', End: '2026-08-01' },
+          Total: { CoverageCost: { OnDemandCost: '10' } },
+        },
+      ],
+    })
+    const coverageOnly = await queryCommitmentPeriodsWithDiagnostics(RANGE, 'monthly', {
+      budget: budget(),
+    })
+    expect(coverageOnly.reservationDataReturned).toBe(false)
+
+    ce.on(GetReservationUtilizationCommand).resolves({
+      UtilizationsByTime: [
+        {
+          TimePeriod: { Start: '2026-07-01', End: '2026-08-01' },
+          Total: { AmortizedRecurringFee: '100', TotalActualHours: '700', UnusedHours: '0' },
+        },
+      ],
+    })
+    const withUtilization = await queryCommitmentPeriodsWithDiagnostics(RANGE, 'monthly', {
+      budget: budget(),
+    })
+    expect(withUtilization.reservationDataReturned).toBe(true)
+  })
+
   it('leaves a ratio undefined rather than reporting zero when nothing applied', async () => {
     silenceCostExplorer()
     ce.on(GetSavingsPlansCoverageCommand).resolves({
@@ -148,6 +221,64 @@ describe('queryCommitmentPeriods', () => {
   })
 })
 
+describe('monthlyReservationCost', () => {
+  it('prices a No Upfront reservation from RecurringCharges, not UsagePrice', () => {
+    // The real shape from account 571279452153: UsagePrice is 0.0 and the rate
+    // lives in RecurringCharges. Pricing on UsagePrice reported $0/month for
+    // every reservation in the account — an expiry screen announcing that $0 of
+    // cover is about to end is worse than no screen at all.
+    const { monthly, hourly } = monthlyReservationCost({
+      usagePrice: 0,
+      fixedPrice: 0,
+      recurringCharges: [{ amount: 0.256, frequency: 'Hourly' }],
+      count: 2,
+      durationSeconds: 31_536_000,
+    })
+
+    expect(hourly).toBeCloseTo(0.512, 6)
+    expect(monthly).toBeCloseTo(0.512 * 730, 4)
+    expect(monthly).toBeGreaterThan(0)
+  })
+
+  it('amortizes an All Upfront reservation instead of calling it free', () => {
+    // All Upfront reports zero for both hourly fields. Ignoring FixedPrice would
+    // make the reservation whose expiry frees the most cash look like it costs
+    // nothing.
+    const { monthly, hourly } = monthlyReservationCost({
+      usagePrice: 0,
+      fixedPrice: 1200,
+      recurringCharges: [],
+      count: 1,
+      durationSeconds: 31_536_000,
+    })
+
+    expect(hourly).toBe(0)
+    // A year's term at 730-hour months is 12 months.
+    expect(monthly).toBeCloseTo(100, 0)
+  })
+
+  it('adds both halves of a Partial Upfront reservation', () => {
+    const { monthly } = monthlyReservationCost({
+      usagePrice: 0,
+      fixedPrice: 600,
+      recurringCharges: [{ amount: 0.1, frequency: 'Hourly' }],
+      count: 1,
+      durationSeconds: 31_536_000,
+    })
+
+    expect(monthly).toBeCloseTo(0.1 * 730 + 50, 0)
+  })
+
+  it('ignores a non-hourly recurring charge rather than treating it as hourly', () => {
+    const { hourly } = monthlyReservationCost({
+      recurringCharges: [{ amount: 100, frequency: 'Monthly' }],
+      count: 1,
+    })
+
+    expect(hourly).toBe(0)
+  })
+})
+
 describe('listCommitments', () => {
   it('reports what it could read when one service is denied', async () => {
     // An account with no EC2 reservations and an expiring Savings Plan must see
@@ -184,8 +315,26 @@ describe('listCommitments', () => {
     sp.on(DescribeSavingsPlansCommand).resolves({ savingsPlans: [] })
     rds.on(DescribeReservedDBInstancesCommand).resolves({
       ReservedDBInstances: [
-        { ReservedDBInstanceId: 'live', State: 'active', UsagePrice: 0.512, DBInstanceCount: 2, Duration: 31_536_000, StartTime: new Date('2025-09-08T00:00:00Z') },
-        { ReservedDBInstanceId: 'gone', State: 'retired', UsagePrice: 0.512, DBInstanceCount: 2, Duration: 31_536_000, StartTime: new Date('2024-09-08T00:00:00Z') },
+        {
+          ReservedDBInstanceId: 'live',
+          State: 'active',
+          // Exactly what the real account returns for No Upfront.
+          UsagePrice: 0.0,
+          FixedPrice: 0.0,
+          RecurringCharges: [{ RecurringChargeAmount: 0.256, RecurringChargeFrequency: 'Hourly' }],
+          DBInstanceCount: 2,
+          Duration: 31_536_000,
+          StartTime: new Date('2025-09-08T00:00:00Z'),
+        },
+        {
+          ReservedDBInstanceId: 'gone',
+          State: 'retired',
+          UsagePrice: 0.0,
+          RecurringCharges: [{ RecurringChargeAmount: 0.256, RecurringChargeFrequency: 'Hourly' }],
+          DBInstanceCount: 2,
+          Duration: 31_536_000,
+          StartTime: new Date('2024-09-08T00:00:00Z'),
+        },
       ],
     })
     ec2.on(DescribeReservedInstancesCommand).resolves({ ReservedInstances: [] })
@@ -196,6 +345,8 @@ describe('listCommitments', () => {
     // a log, and buries the one row that needs a decision.
     expect(commitments.map((c) => c.id)).toEqual(['live'])
     expect(commitments[0]?.endDate).toBe('2026-09-08')
+    // Priced from RecurringCharges, so it is not zero.
+    expect(commitments[0]?.monthlyCommitment).toBeCloseTo(0.512 * 730, 4)
   })
 
   it('orders by expiry so the nearest decision reads first', async () => {

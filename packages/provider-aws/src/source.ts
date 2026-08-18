@@ -222,7 +222,20 @@ export class AwsCostSource implements CostSource {
     const commitments = reports.flatMap((r) => r.commitments)
     const unavailable = reports.map((r) => r.unavailable).filter(Boolean)
 
-    const merged = new Map<string, { unused: number; uncovered: number; savings: number; covered: number; committed: number }>()
+    // Sum the amounts and recompute the ratios from them.
+    //
+    // This used to reconstruct each denominator by inverting the ratio it came
+    // from, which divides by zero at 100% utilization: `unused / (1 - 1)`. A
+    // fully-used Savings Plan therefore reported no commitment at all, and the
+    // month showed a blank utilization beside real savings. Only live data hit
+    // it — the seeded estate never reaches 100%.
+    //
+    // Ratios cannot be merged. The amounts they were computed from can.
+    const merged = new Map<
+      string,
+      { unused: number; uncovered: number; savings: number; covered: number; committed: number }
+    >()
+
     for (const report of reports) {
       for (const period of report.periods) {
         const acc = merged.get(period.period) ?? {
@@ -232,14 +245,11 @@ export class AwsCostSource implements CostSource {
           covered: 0,
           committed: 0,
         }
-        // Reconstruct the absolute amounts each ratio was computed from, so the
-        // merged ratio is a true estate-wide figure rather than a mean of means.
-        const eligible = period.coverage === undefined ? 0 : period.uncoveredOnDemand / (1 - period.coverage || 1)
-        acc.covered += Number.isFinite(eligible) ? eligible - period.uncoveredOnDemand : 0
-        acc.committed += period.utilization === undefined ? 0 : period.unusedCommitment / (1 - period.utilization || 1)
         acc.unused += period.unusedCommitment
         acc.uncovered += period.uncoveredOnDemand
         acc.savings += period.savings
+        acc.covered += period.coveredAmount
+        acc.committed += period.committedAmount
         merged.set(period.period, acc)
       }
     }
@@ -256,6 +266,8 @@ export class AwsCostSource implements CostSource {
           unusedCommitment: acc.unused,
           uncoveredOnDemand: acc.uncovered,
           savings: acc.savings,
+          committedAmount: acc.committed,
+          coveredAmount: acc.covered,
         }
       })
 

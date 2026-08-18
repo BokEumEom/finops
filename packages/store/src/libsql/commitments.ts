@@ -77,6 +77,8 @@ export async function queryCommitmentPeriods(
       unusedCommitment: unused,
       uncoveredOnDemand: uncovered,
       savings: num(row['savings']),
+      committedAmount: committed,
+      coveredAmount: used,
     }
   })
 }

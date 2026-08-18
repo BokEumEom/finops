@@ -69,6 +69,19 @@ export interface CommitmentPeriod {
   readonly uncoveredOnDemand: number
   /** What the commitments actually saved against on-demand rates. */
   readonly savings: number
+
+  /**
+   * The absolute amounts the two ratios were computed from.
+   *
+   * Carried rather than derived, because merging accounts needs to *sum* them
+   * and a ratio cannot be summed. The first version reconstructed the
+   * denominators by inverting the ratios, which divides by zero at 100%
+   * utilization — so a fully-used Savings Plan reported no commitment at all.
+   * Real data hit that immediately; the seed never reaches 100%, so nothing
+   * caught it.
+   */
+  readonly committedAmount: number
+  readonly coveredAmount: number
 }
 
 export interface CommitmentReport {
@@ -179,6 +192,42 @@ const DAYS_PER_MONTH = 30.436875
  */
 export function monthlyRate(total: number, days: number): number {
   return days > 0 ? (total / days) * DAYS_PER_MONTH : 0
+}
+
+export interface MonthlyRates {
+  readonly savings: number
+  readonly unusedCommitment: number
+}
+
+/**
+ * The current rate, not the average of the whole window.
+ *
+ * "What happens if this lapses next month" is a question about now. Averaging a
+ * twelve-month window folded in months when the estate was half its size and
+ * when $80/month of commitment was going unused — both long since changed —
+ * and produced an impact a fifth of the real one.
+ *
+ * The caller says whether the final period is partial. A range ending today ends
+ * mid-month and its last bucket understates the rate; a range ending on the 1st
+ * does not, and dropping a complete month there throws away the most relevant
+ * data point — which understated the exposure a second time, in the other
+ * direction.
+ */
+export function recentMonthlyRates(
+  periods: readonly CommitmentPeriod[],
+  options: { readonly excludeLast?: boolean; readonly months?: number } = {},
+): MonthlyRates {
+  const excludeLast = options.excludeLast ?? true
+  const months = options.months ?? 3
+
+  const complete = excludeLast && periods.length > 1 ? periods.slice(0, -1) : [...periods]
+  const window = complete.slice(-months)
+  if (window.length === 0) return { savings: 0, unusedCommitment: 0 }
+
+  return {
+    savings: window.reduce((sum, p) => sum + p.savings, 0) / window.length,
+    unusedCommitment: window.reduce((sum, p) => sum + p.unusedCommitment, 0) / window.length,
+  }
 }
 
 export interface ExpiryImpact {

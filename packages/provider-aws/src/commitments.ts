@@ -82,6 +82,20 @@ export async function queryCommitmentPeriods(
   grain: Grain,
   options: CommitmentQueryOptions,
 ): Promise<readonly CommitmentPeriod[]> {
+  return (await queryCommitmentPeriodsWithDiagnostics(range, grain, options)).periods
+}
+
+interface PeriodDiagnostics {
+  readonly periods: readonly CommitmentPeriod[]
+  /** False when Cost Explorer returned nothing for reservations. */
+  readonly reservationDataReturned: boolean
+}
+
+export async function queryCommitmentPeriodsWithDiagnostics(
+  range: DateRange,
+  grain: Grain,
+  options: CommitmentQueryOptions,
+): Promise<PeriodDiagnostics> {
   const ce = client(options)
   const TimePeriod = { Start: range.start, End: range.end }
   const Granularity = granularity(grain)
@@ -136,7 +150,7 @@ export async function queryCommitmentPeriods(
       acc.uncovered += parseAmount(entry.Total?.CoverageCost?.OnDemandCost)
     }
 
-    return [...periods.entries()]
+    const result = [...periods.entries()]
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([period, acc]) => {
         const committed = acc.used + acc.unused
@@ -149,8 +163,19 @@ export async function queryCommitmentPeriods(
           unusedCommitment: acc.unused,
           uncoveredOnDemand: acc.uncovered,
           savings: acc.savings,
+          committedAmount: committed,
+          coveredAmount: acc.covered,
         }
       })
+
+    return {
+      periods: result,
+      // Utilization specifically, not "either". Cost Explorer returns
+      // reservation *coverage* for this account while returning an empty
+      // `UtilizationsByTime` — so an "either" check passed and the missing
+      // reservation savings stayed hidden behind labels claiming to cover them.
+      reservationDataReturned: (riUtil.UtilizationsByTime?.length ?? 0) > 0,
+    }
   } catch (error) {
     throw toProviderError(error)
   }
@@ -176,13 +201,37 @@ export async function queryCommitmentReport(
   options: CommitmentQueryOptions,
   inventory: () => Promise<readonly Commitment[]>,
 ): Promise<CommitmentReport> {
-  const periods = await queryCommitmentPeriods(range, grain, options)
+  const { periods, reservationDataReturned } = await queryCommitmentPeriodsWithDiagnostics(
+    range,
+    grain,
+    options,
+  )
 
   // The inventory needs permissions beyond Cost Explorer, and an operator who
   // has not granted them should still get coverage and utilization rather than
   // an error page. Say which half is missing.
   try {
-    return { commitments: await inventory(), periods }
+    const commitments = await inventory()
+
+    // Cost Explorer returned no reservation utilization while the account
+    // demonstrably holds reservations. The coverage and utilization figures are
+    // then Savings-Plans-only, which is a materially different claim from the
+    // one the labels make. Observed on a real account: four active RDS
+    // reservations, `UtilizationsByTime: []`.
+    const hasReservations = commitments.some((c) => c.category === 'Usage')
+    const reservationGap =
+      hasReservations && !reservationDataReturned
+        ? 'Cost Explorer returned no reservation utilization for this window, so the ' +
+          'utilization, unused-commitment, and savings figures below cover Savings Plans ' +
+          'only — the reservations listed in the inventory are not represented in them, and ' +
+          'the real saving is higher than shown.'
+        : undefined
+
+    return {
+      commitments,
+      periods,
+      ...(reservationGap ? { unavailable: reservationGap } : {}),
+    }
   } catch (error) {
     return {
       commitments: [],

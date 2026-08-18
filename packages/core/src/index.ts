@@ -23,6 +23,7 @@ export {
   groupByExpiry,
   monthlyRate,
   nonRenewalImpact,
+  recentMonthlyRates,
   summarizeLoss,
 } from './commitment'
 export type {
@@ -34,6 +35,7 @@ export type {
   ExpiryGroup,
   ExpiryImpact,
   LossSummary,
+  MonthlyRates,
   PaymentOption,
 } from './commitment'
 

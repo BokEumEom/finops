@@ -5,7 +5,7 @@ import {
   daysUntil,
   expiryImpact,
   groupByExpiry,
-  monthlyRate,
+  recentMonthlyRates,
   summarizeLoss,
   type Commitment,
   type PaymentOption,
@@ -17,7 +17,6 @@ import { FilterBar } from '@/components/ui/FilterBar'
 import { StatTile } from '@/components/ui/StatTile'
 import { STATUS_COLORS } from '@/lib/colors'
 import { getPageContext, type SearchParams } from '@/lib/page-data'
-import { dayCount } from '@/lib/ranges'
 import { getSource } from '@/lib/source'
 
 /** Cost data is never baked into the build. See app/anomalies/page.tsx. */
@@ -45,12 +44,15 @@ export default async function CommitmentsPage({
   const cliffs = groupByExpiry(report.commitments, today)
   const loss = summarizeLoss(report.periods)
 
-  // Per elapsed day, not per period. A 30-day range at monthly grain has one or
-  // two partial buckets, and dividing by their count made the same portfolio
-  // report a different exposure on every range setting.
-  const days = dayCount(range)
-  const monthlySavings = monthlyRate(loss.savings, days)
-  const monthlyUnused = monthlyRate(loss.unusedCommitment, days)
+  // The recent rate, not the window average. "What happens next month" is a
+  // question about now: averaging twelve months folded in a period when the
+  // estate was half its size and $80/month of commitment was going unused, and
+  // understated the exposure by a factor of five.
+  //
+  // Whether the last bucket is partial is a property of the range, not a
+  // guess: a monthly range ending on the 1st has a complete final month.
+  const partialFinalPeriod = grain === 'monthly' ? !range.end.endsWith('-01') : false
+  const rates = recentMonthlyRates(report.periods, { excludeLast: partialFinalPeriod })
 
   const avgCoverage = averageRatio(report.periods, (p) => p.coverage)
   const avgUtilization = averageRatio(report.periods, (p) => p.utilization)
@@ -107,8 +109,8 @@ export default async function CommitmentsPage({
         const impact = expiryImpact(
           cliff.commitments,
           report.commitments,
-          monthlySavings,
-          monthlyUnused,
+          rates.savings,
+          rates.unusedCommitment,
         )
 
         return (

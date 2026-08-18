@@ -16,7 +16,7 @@ import {
   daysUntil,
   expiryImpact,
   groupByExpiry,
-  monthlyRate,
+  recentMonthlyRates,
   summarizeLoss,
 } from '@finops/core'
 import type { SharedCostStrategy } from '@finops/core'
@@ -338,16 +338,9 @@ export const TOOLS = [
 
       const today = meta.endDate
       const loss = summarizeLoss(report.periods)
-      const days = Math.max(
-        1,
-        Math.round(
-          (new Date(`${range.end}T00:00:00Z`).getTime() -
-            new Date(`${range.start}T00:00:00Z`).getTime()) /
-            86_400_000,
-        ),
-      )
-      const monthlySavings = monthlyRate(loss.savings, days)
-      const monthlyUnused = monthlyRate(loss.unusedCommitment, days)
+      const rates = recentMonthlyRates(report.periods, {
+        excludeLast: grain === 'monthly' ? !range.end.endsWith('-01') : false,
+      })
 
       return text({
         range,
@@ -361,8 +354,8 @@ export const TOOLS = [
           const impact = expiryImpact(
             group.commitments,
             report.commitments,
-            monthlySavings,
-            monthlyUnused,
+            rates.savings,
+            rates.unusedCommitment,
           )
           return {
             endDate: group.endDate,
@@ -372,7 +365,8 @@ export const TOOLS = [
             estimatedMonthlyIncreaseIfNotRenewed: impact.monthlyIncrease,
             // Stated so an agent relaying this figure can say so too.
             estimateBasis:
-              'Apportioned by commitment size from portfolio-wide savings; assumes a uniform discount rate.',
+              'Apportioned by commitment size from portfolio-wide savings over the three most ' +
+              'recent complete periods; assumes a uniform discount rate across the book.',
           }
         }),
         averages: {
