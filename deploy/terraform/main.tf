@@ -17,15 +17,19 @@ terraform {
 variable "hub_role_arn" {
   type        = string
   description = <<-EOT
-    ARN of the role the dashboard runs as before it reaches this account. On
-    Vercel that is the hub role its OIDC token is exchanged for; self-hosted it
-    is the ECS task, EKS service-account, or EC2 instance role. Either way it is
-    the only principal permitted to assume the role created here.
+    ARN of the principal the dashboard runs as before it reaches this account.
+    On Vercel that is the hub role its OIDC token is exchanged for; self-hosted
+    it is the ECS task, EKS service-account, or EC2 instance role. Locally it is
+    your own IAM user, which is how a developer gets a read-only profile without
+    an admin identity. Either way it is the only principal permitted to assume
+    the role created here.
   EOT
 
+  # user/ as well as role/: requiring a role ARN made the documented local
+  # read-only setup impossible, since get-caller-identity returns a user ARN.
   validation {
-    condition     = can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$", var.hub_role_arn))
-    error_message = "hub_role_arn must be an IAM role ARN."
+    condition     = can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:(role|user)/.+$", var.hub_role_arn))
+    error_message = "hub_role_arn must be an IAM role or user ARN."
   }
 }
 

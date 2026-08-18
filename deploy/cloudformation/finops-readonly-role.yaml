@@ -9,10 +9,19 @@ Parameters:
   HubRoleArn:
     Type: String
     Description: >-
-      ARN of the hub role the dashboard assumes first (the role its Vercel OIDC
-      token is trusted to assume). This is the only principal permitted to
-      assume the role this template creates.
-    AllowedPattern: '^arn:aws[a-z-]*:iam::\d{12}:role/.+$'
+      ARN of the principal the dashboard runs as before it reaches this account.
+      On Vercel that is the hub role its OIDC token is exchanged for; self-hosted
+      it is the ECS task, EKS service-account, or EC2 instance role. Locally it
+      is your own IAM user, which is how a developer gets a read-only profile
+      without an admin identity. This is the only principal permitted to assume
+      the role created here.
+    #
+    # Accepts user/ as well as role/. Requiring a role ARN made the documented
+    # local setup impossible — `aws sts get-caller-identity` returns a user ARN
+    # for a developer, CloudFormation rejected the parameter, and the section
+    # that exists to stop people running as administrator sent them back to
+    # running as administrator.
+    AllowedPattern: '^arn:aws[a-z-]*:iam::\d{12}:(role|user)/.+$'
 
   ExternalId:
     Type: String
