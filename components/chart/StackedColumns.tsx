@@ -8,7 +8,7 @@ import { ChartEmpty } from './ChartEmpty'
 import { DEFAULT_FRAME } from './types'
 import type { ChartMarker, SeriesDef, StackDatum } from './types'
 
-const MAX_BAR_WIDTH = 24
+const MAX_BAR_WIDTH = 46
 /** White does the separating — never a stroke around the mark. */
 const SEGMENT_GAP = 2
 
@@ -58,6 +58,8 @@ export function StackedColumns({
   }
 
   const { totals, ticks, top, band, barWidth } = geometry
+  // One formatter for the whole axis, chosen from its maximum — see fmt.axis.
+  const axisLabel = fmt.axis(top)
   const y = (v: number) => padTop + plotHeight - (v / top) * plotHeight
   const bandCenter = (i: number) => padLeft + band * i + band / 2
 
@@ -95,7 +97,7 @@ export function StackedColumns({
                 fill="var(--ink-muted)"
                 style={{ fontVariantNumeric: 'tabular-nums' }}
               >
-                {fmt.compact(tick)}
+                {axisLabel(tick)}
               </text>
             </g>
           ))}

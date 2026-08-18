@@ -17,15 +17,29 @@ import { RatioChart, RatioTableView } from '@/components/chart/RatioChart'
 import { StackedColumns } from '@/components/chart/StackedColumns'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
+import { ParamSelect } from '@/components/ui/ParamSelect'
 import { RangeBar } from '@/components/ui/RangeBar'
+import { SectionHead } from '@/components/ui/SectionHead'
 import { StatTile } from '@/components/ui/StatTile'
-import { STATUS_COLORS } from '@/lib/colors'
-import { getPageContext, type SearchParams } from '@/lib/page-data'
+import { STATUS_COLORS, buildColorScale, orderSeries } from '@/lib/colors'
+import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
 import { getSource } from '@/lib/source'
 import { quickPicks } from '@/lib/ranges'
 
 /** Cost data is never baked into the build. See app/anomalies/page.tsx. */
 export const dynamic = 'force-dynamic'
+
+/**
+ * Usage types to stack before folding the rest into Other.
+ *
+ * Lower than the page-wide Top N: one service's usage types are a long tail of
+ * near-identical strings, and past six bands the chart stops answering "what
+ * grew" and starts asking the reader to match colours to a legend.
+ */
+const USAGE_TYPES_CHARTED = 6
+
+/** Shared by the two deep-dive charts so the row has no void in either card. */
+const DEEP_DIVE_HEIGHT = 300
 
 /**
  * Commitments — the one screen with a deadline on it.
@@ -40,11 +54,40 @@ export default async function CommitmentsPage({
 }: {
   searchParams: Promise<SearchParams>
 }) {
-  const context = await getPageContext(await searchParams)
-  const { range, grain, meta, rangeId, t, fmt, months, bounds } = context
+  const params = await searchParams
+  const context = await getPageContext(params)
+  const { range, grain, metric, meta, rangeId, t, fmt, months, bounds } = context
 
-  const report = await getSource().commitments(range, grain)
+  const store = getSource()
+  const [report, byService] = await Promise.all([
+    store.commitments(range, grain),
+    store.queryCosts({ range, metric, grain, groupBy: ['ServiceName'], filters: [] }),
+  ])
   const today = meta.endDate
+
+  // The deep dive is about *one* service, and which one is a property of the
+  // estate rather than of AWS. The reference report hard-codes RDS because RDS
+  // was that account's problem; deriving it means the card lands on whatever the
+  // problem actually is — and keeps working when a second provider arrives.
+  const services = rank(byService.rows, 'ServiceName')
+  const requested = typeof params['service'] === 'string' ? params['service'] : undefined
+  const focusService = services.find((s) => s.key === requested)?.key ?? services[0]?.key
+
+  const usage = focusService
+    ? await store.queryCosts({
+        range,
+        metric,
+        grain,
+        groupBy: ['PricingUnit'],
+        filters: [{ column: 'ServiceName', operator: 'in', values: [focusService] }],
+        limit: USAGE_TYPES_CHARTED,
+      })
+    : { rows: [] }
+
+  const usageRanking = rank(usage.rows, 'PricingUnit')
+  const usageColorFor = buildColorScale(usageRanking.map((u) => u.key))
+  const usageSeries = orderSeries(usageRanking, usageColorFor)
+  const usageByPeriod = pivot(usage.rows, 'PricingUnit')
 
   const cliffs = groupByExpiry(report.commitments, today)
   const loss = summarizeLoss(report.periods)
@@ -202,13 +245,68 @@ export default async function CommitmentsPage({
       </div>
 
       {/*
-        Coverage and utilization share one percentage axis. That is the whole
-        point of putting them together — two ratios of the same kind, directly
-        comparable, and never a second y-axis.
+        The section is not named after the service.
+
+        Naming it "{largest service} · commitment deep dive" produced
+        "AmazonCloudWatch · 약정 심층 분석" against the real account — and
+        CloudWatch is not eligible for a Savings Plan at all. The reference
+        report says "RDS · 약정 심층 분석" because RDS was that estate's driver,
+        which is a fact about that estate, not a heading this page can derive.
       */}
-      <div className="grid" style={{ marginBottom: 16 }}>
+      <SectionHead title={t.commitments.deepDiveSection} note={t.commitments.deepDiveNote} />
+
+      {/*
+        The service picker sits here rather than in the card header: the select
+        is as wide as its longest option ("Amazon Managed Streaming for Apache
+        Kafka"), which in a half-width header crushed the title beside it.
+      */}
+      <div className="fgroup" style={{ margin: '0 0 14px' }}>
+        <ParamSelect
+          param="service"
+          label={t.commitments.breakdownService}
+          value={focusService ?? ''}
+          options={services.map((s) => ({ value: s.key, label: s.key }))}
+        />
+      </div>
+
+      {/*
+        What grew, and coverage/utilization, side by side.
+
+        The pair is the point: commitment posture is only actionable once you
+        know whether the underlying spend moved because instances were added or
+        because storage and I/O grew. The first is a commitment question; the
+        second is not, and buying against it wastes the money twice.
+      */}
+      <div className="grid grid-2" style={{ marginBottom: 16 }}>
+        <Card
+          title={t.commitments.breakdownTitle(focusService ?? '')}
+          subtitle={t.commitments.breakdownSub}
+        >
+          {usageByPeriod.length === 0 ? (
+            <p style={{ color: 'var(--ink-muted)', fontSize: 13, margin: 0 }}>
+              {t.commitments.breakdownEmpty}
+            </p>
+          ) : (
+            <>
+              <StackedColumns
+                data={usageByPeriod}
+                series={usageSeries}
+                currency={meta.currency}
+                grain={grain}
+                height={DEEP_DIVE_HEIGHT}
+              />
+              <Legend series={usageSeries} />
+            </>
+          )}
+        </Card>
+
+        {/*
+          Coverage and utilization share one percentage axis. That is the whole
+          point of putting them together — two ratios of the same kind, directly
+          comparable, and never a second y-axis.
+        */}
         <Card title={t.commitments.coverageTitle} subtitle={t.commitments.coverageSub}>
-          <RatioChart periods={periods} series={ratioSeries} grain={grain} />
+          <RatioChart periods={periods} series={ratioSeries} grain={grain} height={DEEP_DIVE_HEIGHT} />
           <Legend series={ratioSeries} />
           <RatioTableView
             periods={periods}

@@ -37,6 +37,7 @@ import {
   stripTagPrefix,
   toCostExplorerDimension,
   toCostExplorerGranularity,
+  toCostExplorerFilter,
   toPeriod,
 } from './mapping'
 
@@ -129,6 +130,7 @@ export class AwsCostProvider implements CostProvider {
     }
 
     const metric = METRIC_BY_COLUMN[query.metric]
+    const filter = toCostExplorerFilter(query.filters)
     const groups: GroupDefinition[] = query.groupBy.map((column) => ({
       Type: 'DIMENSION',
       Key: toCostExplorerDimension(column),
@@ -139,6 +141,7 @@ export class AwsCostProvider implements CostProvider {
       Granularity: toCostExplorerGranularity(query.grain),
       Metrics: [metric],
       ...(groups.length > 0 ? { GroupBy: groups } : {}),
+      ...(filter ? { Filter: filter } : {}),
     }
 
     const rows = await this.paginate(connection, input, metric, query.groupBy, query.grain)

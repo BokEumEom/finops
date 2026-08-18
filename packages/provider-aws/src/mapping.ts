@@ -1,4 +1,5 @@
-import type { CostColumn, DimensionColumn, Grain } from '@finops/focus'
+import type { Dimension, Expression } from '@aws-sdk/client-cost-explorer'
+import type { CostColumn, DimensionColumn, Filter, Grain } from '@finops/focus'
 import { ProviderError } from '@finops/core'
 
 /**
@@ -54,6 +55,37 @@ export function toCostExplorerDimension(column: DimensionColumn): string {
     )
   }
   return dimension
+}
+
+/**
+ * FOCUS filters → a Cost Explorer `Expression`.
+ *
+ * This did not exist. `FocusQuery.filters` is validated by the schema, honoured
+ * by the SQLite store, and was **dropped on the floor** by this adapter — so a
+ * filtered query returned unfiltered totals, with no error and no clue. Seed
+ * mode filtered correctly, which meant the demo proved the feature worked while
+ * production quietly answered a different question.
+ *
+ * An unmappable column throws, exactly as `toCostExplorerDimension` does for
+ * group-by. Anything a provider cannot honour has to fail loudly: a filter that
+ * is ignored still returns a plausible number.
+ */
+export function toCostExplorerFilter(filters: readonly Filter[]): Expression | undefined {
+  if (filters.length === 0) return undefined
+
+  const expressions: Expression[] = filters.map((filter) => {
+    const dimensions: Expression = {
+      Dimensions: {
+        Key: toCostExplorerDimension(filter.column) as Dimension,
+        Values: [...filter.values],
+        MatchOptions: ['EQUALS'],
+      },
+    }
+    return filter.operator === 'in' ? dimensions : { Not: dimensions }
+  })
+
+  // `And` needs at least two children; a lone `Dimensions` is a valid root.
+  return expressions.length === 1 ? (expressions[0] as Expression) : { And: expressions }
 }
 
 export function toCostExplorerGranularity(grain: Grain): 'DAILY' | 'MONTHLY' {

@@ -28,8 +28,13 @@ export interface ChartFrame {
   readonly height: number
 }
 
+/**
+ * `padLeft` fits a grouped six-figure tick (`$100,000`) plus its gap. The axis
+ * states full amounts rather than compact ones up to a million, and a gutter
+ * that clips the widest tick is worse than a wide gutter.
+ */
 export const DEFAULT_FRAME: ChartFrame = {
-  padLeft: 58,
+  padLeft: 68,
   padRight: 14,
   padTop: 12,
   padBottom: 30,

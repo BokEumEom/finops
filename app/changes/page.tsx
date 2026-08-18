@@ -15,6 +15,14 @@ import { quickPicks } from '@/lib/ranges'
 export const dynamic = 'force-dynamic'
 
 /**
+ * Tall enough to stand beside the contribution list at the default Top N.
+ *
+ * Both cards in that row stretch to the taller of the two, so a short chart does
+ * not make its own card short — it leaves a void inside it.
+ */
+const RATE_CHART_HEIGHT = 400
+
+/**
  * Why the total moved.
  *
  * Three views of one question, in the order a review actually asks them: *did*
@@ -130,8 +138,13 @@ export default async function ChangesPage({
 
       {/* The rate and its attribution, side by side — the reference's two-column
           MoM row. Reading "-12%" and "which services caused it" is one question,
-          and stacking them put a scroll between the halves of the answer. */}
-      <div className="grid grid-2" style={{ marginBottom: 16, alignItems: 'start' }}>
+          and stacking them put a scroll between the halves of the answer.
+
+          Equal heights, deliberately. Letting each card hug its content left the
+          page background showing beside the taller one, which reads as a broken
+          row rather than as two independent cards. The chart is sized to the
+          list it sits next to instead. */}
+      <div className="grid grid-2" style={{ marginBottom: 16 }}>
         <Card title={t.changes.ratesTitle} subtitle={t.changes.ratesSub}>
           {partialFinalPeriod ? (
             <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--ink-muted)' }}>
@@ -147,6 +160,7 @@ export default async function ChangesPage({
             }))}
             grain={grain}
             currency={currency}
+            height={RATE_CHART_HEIGHT}
             {...(focus ? { selected: focus.period } : {})}
           />
         </Card>

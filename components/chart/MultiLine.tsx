@@ -8,6 +8,12 @@ import { ChartEmpty } from './ChartEmpty'
 import { DEFAULT_FRAME } from './types'
 import type { SeriesDef, StackDatum } from './types'
 
+/** Beyond this many buckets, per-point markers stop reading as points. */
+const MAX_POINT_MARKERS = 24
+
+/** Room for the widest period label plus a gap — `2026년 12월` is the worst case. */
+const MIN_LABEL_WIDTH = 86
+
 /**
  * Several services over time, on one shared amount axis.
  *
@@ -56,12 +62,18 @@ export function MultiLine({
   }
 
   const { ticks, top } = geometry
+  const axisLabel = fmt.axis(top)
   const x = (i: number) =>
     padLeft + (data.length <= 1 ? plotWidth / 2 : (plotWidth * i) / (data.length - 1))
   const y = (v: number) => padTop + plotHeight - (v / top) * plotHeight
 
-  const xTickStep = Math.max(1, Math.ceil(data.length / (grain === 'monthly' ? 8 : 6)))
+  // Label density follows the width available, not the bucket count. A fixed
+  // count is right at full width and collides in a half-width card, which is
+  // exactly where this chart lives — "2026년 2월 2026년 3월" ran together.
+  const labelSlots = Math.max(2, Math.floor(plotWidth / MIN_LABEL_WIDTH))
+  const xTickStep = Math.max(1, Math.ceil(data.length / labelSlots))
   const band = plotWidth / Math.max(1, data.length - 1)
+  const showPoints = data.length <= MAX_POINT_MARKERS
   const active = hover !== null ? data[hover] : undefined
 
   return (
@@ -94,7 +106,7 @@ export function MultiLine({
                 fill="var(--ink-muted)"
                 style={{ fontVariantNumeric: 'tabular-nums' }}
               >
-                {fmt.compact(tick)}
+                {axisLabel(tick)}
               </text>
             </g>
           ))}
@@ -120,22 +132,45 @@ export function MultiLine({
           )
         })}
 
-        {/* End dots with a surface ring, so a crossing never reads as a join. */}
-        {series.map((s) => {
-          const lastIndex = data.length - 1
-          const value = data[lastIndex]?.values[s.key] ?? 0
-          return (
-            <circle
-              key={`end-${s.key}`}
-              cx={x(lastIndex)}
-              cy={y(value)}
-              r={3.5}
-              fill={s.color}
-              stroke="var(--surface)"
-              strokeWidth={2}
-            />
-          )
-        })}
+        {/*
+          A dot on every bucket, each with a surface ring.
+
+          The ring is what makes them work: where two services cross, two bare
+          dots merge into one shape and the lines read as joining. It also marks
+          where the data actually is — between two monthly points a line implies
+          a path through values that were never measured.
+
+          Dropped on dense axes: ninety daily buckets across five services is
+          four hundred and fifty marks, which is texture, not data.
+        */}
+        {showPoints
+          ? series.map((s) =>
+              data.map((d, i) => (
+                <circle
+                  key={`dot-${s.key}-${d.period}`}
+                  cx={x(i)}
+                  cy={y(d.values[s.key] ?? 0)}
+                  r={3.5}
+                  fill={s.color}
+                  stroke="var(--surface)"
+                  strokeWidth={2}
+                />
+              )),
+            )
+          : series.map((s) => {
+              const lastIndex = data.length - 1
+              return (
+                <circle
+                  key={`end-${s.key}`}
+                  cx={x(lastIndex)}
+                  cy={y(data[lastIndex]?.values[s.key] ?? 0)}
+                  r={3.5}
+                  fill={s.color}
+                  stroke="var(--surface)"
+                  strokeWidth={2}
+                />
+              )
+            })}
 
         {data.map((d, i) =>
           i % xTickStep === 0 || i === data.length - 1 ? (

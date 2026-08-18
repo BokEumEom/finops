@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { formatCurrency, formatCurrencyCompact, formatPercent, formatSignedPercent } from './format'
+import {
+  createAxisFormatter,
+  formatCurrency,
+  formatCurrencyCompact,
+  formatPercent,
+  formatSignedPercent,
+  ticksFor,
+} from './format'
 
 /**
  * These cases all come from pointing the dashboard at a real AWS account.
@@ -46,5 +53,28 @@ describe('formatCurrencyCompact', () => {
   it('compacts large figures and zeroes near-zero ones', () => {
     expect(formatCurrencyCompact(7141)).toBe('$7.1K')
     expect(formatCurrencyCompact(-0.0001)).toBe('$0')
+  })
+})
+
+describe('createAxisFormatter', () => {
+  it('gives one axis one unit and one decimal count', () => {
+    // `compact` picks its unit per value, so a single axis read
+    // "$1만 · $7.5천 · $5천 · $2.5천 · $0" — three units, two decimal counts,
+    // on five labels whose entire job is being compared to each other.
+    const label = createAxisFormatter(10_000)
+    expect(ticksFor(9_400).map(label)).toEqual(['$0', '$2,500', '$5,000', '$7,500', '$10,000'])
+  })
+
+  it('keeps the same unit in Korean', () => {
+    // Not a translation of the English unit — the point is that 만 and 천 do not
+    // appear on the same axis, whichever one the locale would have chosen.
+    const label = createAxisFormatter(10_000, 'USD', 'ko')
+    expect(ticksFor(9_400).map(label)).toEqual(['$0', '$2,500', '$5,000', '$7,500', '$10,000'])
+  })
+
+  it('goes compact only past a million, and still to fixed digits', () => {
+    // Full figures stop fitting the gutter. `$1.0M` beside `$1.5M`, never `$1M`.
+    const label = createAxisFormatter(2_000_000)
+    expect(ticksFor(1_900_000).map(label)).toEqual(['$0.0', '$500.0K', '$1.0M', '$1.5M', '$2.0M'])
   })
 })

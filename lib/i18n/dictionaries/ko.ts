@@ -148,8 +148,9 @@ export const ko: Dictionary = {
       '선택 기간 합계 상위 5개 서비스입니다. 동일한 금액 축을 사용합니다 — 월 $9,000짜리와 $200짜리가 같은 높이로 그려지지 않습니다.',
     rankingTitle: '서비스별 비용 순위',
     rankingSub: '선택 기간 합계 기준 내림차순.',
-    moversTitle: '전월 대비 핵심 변동',
-    moversSub: '같은 길이의 직전 기간과 비교한 변동입니다.',
+    moversTitle: '직전 동일 기간 대비 핵심 변동',
+    moversSub: (start: string, end: string): string =>
+      `이번 구간 전체 서비스를 ${start} ~ ${end}, 즉 같은 길이의 직전 구간과 비교했습니다. 중단된 서비스도 감소로 잡힙니다.`,
     moverUp: '증가',
     moverDown: '감소',
     noComparison: '이 소스에서 비교할 직전 구간을 가져올 수 없습니다.',
@@ -353,6 +354,14 @@ export const ko: Dictionary = {
     cliffAction:
       '갱신 전에 현재 사용량 기준으로 다시 산정하세요. 같은 규모로 재구매하는 것이 더 이상 돌리지도 않는 워크로드에 약정이 묶이는 경로입니다.',
 
+    deepDiveSection: '약정 심층 분석',
+    deepDiveNote:
+      '아래 카드는 위와 같은 기간 필터를 따릅니다. 비용 분해 대상은 선택 기간 지출이 가장 큰 서비스로 시작하며, 직접 바꿀 수 있습니다.',
+    breakdownTitle: (service: string): string => `${service} 비용 분해`,
+    breakdownSub:
+      '과금 단위별 누적입니다. 인스턴스 실행 시간이 늘었는지, 스토리지·I/O가 늘었는지는 서로 다른 조치를 부릅니다 — 합계만 보면 구분되지 않습니다.',
+    breakdownService: '분석 대상',
+    breakdownEmpty: '선택 기간에 이 서비스의 과금이 없습니다.',
     coverageTitle: '커버리지 · 사용률',
     coverageSub:
       '동일한 백분율 축입니다. 커버리지는 약정 적용이 가능한 지출 중 실제로 적용된 비율, 사용률은 구매한 약정 중 실제로 소진한 비율입니다.',

@@ -11,13 +11,19 @@ import { StatTile } from '@/components/ui/StatTile'
 import Link from 'next/link'
 import { groupByExpiry } from '@finops/core'
 import { OTHER_LABEL, buildColorScale, orderSeries } from '@/lib/colors'
-import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
+import { foldTopN, getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
 import { previousRange, quickPicks } from '@/lib/ranges'
 import { getSource } from '@/lib/source'
 import { ExposureNotice, SeedNotice } from './seed-notice'
 
 /** Cost data is never baked into the build. See app/anomalies/page.tsx. */
 export const dynamic = 'force-dynamic'
+
+/** Movements worth a row. Past six the list stops being a summary. */
+const MOVERS_SHOWN = 6
+
+/** The trend is the headline chart on this page and gets the height to be one. */
+const TREND_HEIGHT = 340
 
 export default async function OverviewPage({
   searchParams,
@@ -46,14 +52,10 @@ export default async function OverviewPage({
       store.totalCost(range, 'ListCost'),
       store.totalCost(range, 'BilledCost'),
       store.queryCosts({ range, metric, grain, groupBy: [], filters: [] }),
-      store.queryCosts({
-        range,
-        metric,
-        grain,
-        groupBy: ['ServiceName'],
-        filters: [],
-        limit: topN,
-      }),
+      // No limit: the key-changes card diffs this against the prior window and
+      // needs every service on both sides. Folding for the chart happens below,
+      // and costs no extra request. See foldTopN.
+      store.queryCosts({ range, metric, grain, groupBy: ['ServiceName'], filters: [] }),
       store
         .queryCosts({ range: prior, metric, grain, groupBy: ['ServiceName'], filters: [] })
         .catch(() => ({ rows: [] })),
@@ -73,10 +75,11 @@ export default async function OverviewPage({
 
   // Colour follows the entity: the ranking is taken once, here, and the same
   // assignment is reused by the chart, the legend, and the table.
-  const serviceRanking = rank(byService.rows, 'ServiceName')
+  const charted = foldTopN(byService.rows, 'ServiceName', topN, OTHER_LABEL)
+  const serviceRanking = rank(charted, 'ServiceName')
   const colorFor = buildColorScale(serviceRanking.map((s) => s.key))
   const series = orderSeries(serviceRanking, colorFor)
-  const composition = pivot(byService.rows, 'ServiceName')
+  const composition = pivot(charted, 'ServiceName')
 
   const totalSeries = [{ key: t.common.total, color: 'var(--series-1)' }]
   const totalBuckets = trend.rows.map((r) => ({
@@ -84,13 +87,18 @@ export default async function OverviewPage({
     values: { [t.common.total]: r.cost },
   }))
 
-  const priorRanking = new Map(rank(priorByService.rows, 'ServiceName').map((s) => [s.key, s.cost]))
-  const movers = serviceRanking
-    .filter((s) => s.key !== OTHER_LABEL)
-    .map((s) => ({ key: s.key, change: s.cost - (priorRanking.get(s.key) ?? 0) }))
+  // Both sides unfolded, and the union of their keys — so a service that ended
+  // is a large decrease rather than an absence, which is the movement most worth
+  // seeing and the one this card used to drop.
+  const currentCosts = new Map(rank(byService.rows, 'ServiceName').map((s) => [s.key, s.cost]))
+  const priorCosts = new Map(rank(priorByService.rows, 'ServiceName').map((s) => [s.key, s.cost]))
+
+  const movers = [...new Set([...currentCosts.keys(), ...priorCosts.keys()])]
+    .filter((key) => key !== OTHER_LABEL)
+    .map((key) => ({ key, change: (currentCosts.get(key) ?? 0) - (priorCosts.get(key) ?? 0) }))
     .filter((m) => Math.abs(m.change) > 1)
     .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
-    .slice(0, 6)
+    .slice(0, MOVERS_SHOWN)
 
   const anomaliesInRange = anomalies.filter(
     (a) => a.startDate >= range.start && a.startDate < range.end,
@@ -262,6 +270,7 @@ export default async function OverviewPage({
             markers={markers}
             currency={currency}
             grain={grain}
+            height={TREND_HEIGHT}
           />
           {stacked ? <Legend series={series} /> : null}
           <TableView
@@ -301,7 +310,10 @@ export default async function OverviewPage({
         </Card>
       </div>
 
-      <Card title={t.overview.moversTitle} subtitle={t.overview.moversSub}>
+      <Card
+        title={t.overview.moversTitle}
+        subtitle={t.overview.moversSub(prior.start, prior.end)}
+      >
         <BarList
           currency={currency}
           showShare={false}

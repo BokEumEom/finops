@@ -108,6 +108,34 @@ export function pivot(
     .map(([period, values]) => ({ period, values }))
 }
 
+/**
+ * Keep the largest `limit` groups; fold the rest into one bucket.
+ *
+ * The provider can do this, and for a chart it should. But a *comparison* has to
+ * see everything: with the top eight of this window diffed against all of the
+ * last one, a service that stopped entirely fell out of the current top eight
+ * and its disappearance — the largest decrease there is — never appeared. And
+ * anything that survived only in the folded tail diffed against its own full
+ * prior figure, inventing a drop that never happened.
+ *
+ * Folding here instead lets one unfiltered query serve both. It costs nothing:
+ * the provider applies its own limit after the response is merged, so asking
+ * without one is the same request.
+ */
+export function foldTopN(
+  rows: readonly { period: string; groups: Record<string, string>; cost: number }[],
+  groupColumn: string,
+  limit: number,
+  otherLabel: string,
+): { period: string; groups: Record<string, string>; cost: number }[] {
+  const keep = new Set(rank(rows, groupColumn).slice(0, limit).map((r) => r.key))
+
+  return rows.map((row) => {
+    const key = row.groups[groupColumn] ?? '(none)'
+    return keep.has(key) ? row : { ...row, groups: { ...row.groups, [groupColumn]: otherLabel } }
+  })
+}
+
 /** Collapse a grouped result to totals per group, descending. */
 export function rank(
   rows: readonly { groups: Record<string, string>; cost: number }[],

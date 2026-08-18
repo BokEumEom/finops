@@ -147,8 +147,9 @@ export const en = {
       'The five largest services by period total, on one shared money axis — so a $9k service and a $200 one do not draw the same height.',
     rankingTitle: 'Cost ranking by service',
     rankingSub: 'Period total, largest first.',
-    moversTitle: 'Key changes against the previous period',
-    moversSub: 'Change against the previous period of equal length.',
+    moversTitle: 'Key changes against the preceding period',
+    moversSub: (start: string, end: string): string =>
+      `Every service, this window against ${start} – ${end} — the preceding window of equal length. A service that stopped counts as a decrease.`,
     moverUp: 'increase',
     moverDown: 'decrease',
     noComparison: 'No comparable preceding period is available from this source.',
@@ -353,6 +354,14 @@ export const en = {
     cliffAction:
       'Re-price against current usage before renewing. Buying the same shape again is how estates end up committed to a workload they no longer run.',
 
+    deepDiveSection: 'Commitment deep dive',
+    deepDiveNote:
+      'The cards below follow the same period filter as everything above. The breakdown starts on the largest service in the selected window; change it here.',
+    breakdownTitle: (service: string): string => `${service} cost breakdown`,
+    breakdownSub:
+      'Stacked by pricing unit. Instance hours rising and storage or I/O rising call for different actions — a single total cannot tell them apart.',
+    breakdownService: 'Analyze',
+    breakdownEmpty: 'No charges for this service in the selected period.',
     coverageTitle: 'Coverage and utilization',
     coverageSub:
       'Same percentage axis. Coverage is the share of eligible spend that a commitment paid for; utilization is the share of the commitment that was actually consumed.',

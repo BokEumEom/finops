@@ -16,11 +16,21 @@ import { DEFAULT_LOCALE, bcp47, type Locale } from './i18n/locales'
  * technically happened.
  */
 
+/**
+ * One cache per option set — never one cache shared by two.
+ *
+ * The key is `locale|currency`, so a second caller passing different options to
+ * the same map silently receives the first caller's formatter. That happened:
+ * the axis formatter asked `COMPACT` for fixed one-decimal output and got back
+ * the general compact formatter, which had already been built with
+ * *maximum* one decimal. `$1M` where `$1.0M` was asked for, and no error.
+ */
 type Cache = Map<string, Intl.NumberFormat>
 
 const WHOLE: Cache = new Map()
 const CENTS: Cache = new Map()
 const COMPACT: Cache = new Map()
+const AXIS_COMPACT: Cache = new Map()
 
 function formatter(
   cache: Cache,
@@ -143,6 +153,41 @@ export function ticksFor(max: number, count = 4): number[] {
   return Array.from({ length: count + 1 }, (_, i) => (top / count) * i)
 }
 
+/** Above this, full figures stop fitting in the axis gutter and go compact. */
+const AXIS_COMPACT_THRESHOLD = 1_000_000
+
+/**
+ * One formatter for one axis: every tick in the same unit, to the same digits.
+ *
+ * `compact` decides its unit per value, so a single axis read `$10만 · $7.5천 ·
+ * $5천 · $2.5천 · $0` — three different units and two different decimal counts,
+ * on five labels that exist to be compared. The magnitude of a bar became
+ * something you worked out rather than something you saw.
+ *
+ * Full grouped figures up to a million: `$10,000 · $7,500 · $5,000`. They are
+ * longer than `$10K`, and being unambiguous is worth the gutter. Past a million
+ * they stop fitting, so the axis goes compact — still one unit for every tick,
+ * because the choice is made once from the maximum rather than per label.
+ */
+export function createAxisFormatter(
+  max: number,
+  currency = 'USD',
+  locale: Locale = DEFAULT_LOCALE,
+): (value: number) => string {
+  if (max < AXIS_COMPACT_THRESHOLD) {
+    const whole = formatter(WHOLE, locale, currency, { maximumFractionDigits: 0 })
+    return (value) => whole.format(denormalize(value, 0.5))
+  }
+
+  const compact = formatter(AXIS_COMPACT, locale, currency, {
+    notation: 'compact',
+    // Fixed, not maximum: `$1.0M` beside `$1.5M` rather than `$1M` beside `$1.5M`.
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
+  return (value) => (value === 0 ? compact.format(0) : compact.format(denormalize(value, 0.5)))
+}
+
 /**
  * Locale- and currency-bound formatters.
  *
@@ -157,6 +202,8 @@ export interface Formatters {
   readonly currencyCode: string
   currency(value: number): string
   compact(value: number): string
+  /** Bind once per axis from its maximum, then use for every tick on it. */
+  axis(max: number): (value: number) => string
   percent(ratio: number, digits?: number): string
   signedPercent(ratio: number, digits?: number): string
   count(value: number): string
@@ -172,6 +219,7 @@ export function createFormatters(locale: Locale, currencyCode = 'USD'): Formatte
     currencyCode,
     currency: (value) => formatCurrency(value, currencyCode, locale),
     compact: (value) => formatCurrencyCompact(value, currencyCode, locale),
+    axis: (max) => createAxisFormatter(max, currencyCode, locale),
     percent: (ratio, digits) => formatPercent(ratio, digits),
     signedPercent: (ratio, digits) => formatSignedPercent(ratio, digits),
     count: (value) => formatCount(value, locale),

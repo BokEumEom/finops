@@ -83,6 +83,76 @@ describe('AwsCostProvider.queryCosts', () => {
     expect(input?.Granularity).toBe('MONTHLY')
   })
 
+  it('sends filters to Cost Explorer instead of dropping them', async () => {
+    // They were dropped. The schema validated them, the SQLite store honoured
+    // them, and this adapter ignored them — so a filtered question returned an
+    // unfiltered answer, in production only, with nothing to indicate it.
+    ce.on(GetCostAndUsageCommand).resolves({ ResultsByTime: [] })
+
+    await provider().queryCosts(CONNECTION, {
+      range: RANGE,
+      metric: 'EffectiveCost',
+      grain: 'monthly',
+      groupBy: ['PricingUnit'],
+      filters: [
+        {
+          column: 'ServiceName',
+          operator: 'in',
+          values: ['Amazon Relational Database Service'],
+        },
+      ],
+    })
+
+    expect(ce.commandCalls(GetCostAndUsageCommand)[0]?.args[0].input.Filter).toEqual({
+      Dimensions: {
+        Key: 'SERVICE',
+        Values: ['Amazon Relational Database Service'],
+        MatchOptions: ['EQUALS'],
+      },
+    })
+  })
+
+  it('combines several filters and negates `notIn`', async () => {
+    ce.on(GetCostAndUsageCommand).resolves({ ResultsByTime: [] })
+
+    await provider().queryCosts(CONNECTION, {
+      range: RANGE,
+      metric: 'EffectiveCost',
+      grain: 'monthly',
+      groupBy: [],
+      filters: [
+        { column: 'ServiceName', operator: 'in', values: ['Amazon EC2'] },
+        { column: 'RegionId', operator: 'notIn', values: ['us-east-1'] },
+      ],
+    })
+
+    expect(ce.commandCalls(GetCostAndUsageCommand)[0]?.args[0].input.Filter).toEqual({
+      And: [
+        { Dimensions: { Key: 'SERVICE', Values: ['Amazon EC2'], MatchOptions: ['EQUALS'] } },
+        {
+          Not: {
+            Dimensions: { Key: 'REGION', Values: ['us-east-1'], MatchOptions: ['EQUALS'] },
+          },
+        },
+      ],
+    })
+  })
+
+  it('refuses to filter on a column Cost Explorer cannot express', async () => {
+    // Same rule as group-by: an ignored filter still returns a plausible number.
+    await expect(
+      provider().queryCosts(CONNECTION, {
+        range: RANGE,
+        metric: 'EffectiveCost',
+        grain: 'monthly',
+        groupBy: [],
+        filters: [{ column: 'ResourceType', operator: 'in', values: ['db.r7g.large'] }],
+      }),
+    ).rejects.toMatchObject({ kind: 'unsupported' })
+
+    expect(ce.commandCalls(GetCostAndUsageCommand)).toHaveLength(0)
+  })
+
   it('refuses a third group-by instead of silently dropping it', async () => {
     // Cost Explorer accepts at most two. Truncating would return a subtly wrong
     // answer that looks right.

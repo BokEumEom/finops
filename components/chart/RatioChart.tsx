@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { formatPercent } from '@/lib/format'
-import { useFormatters } from '@/lib/i18n/client'
+import { useFormatters, useLocale } from '@/lib/i18n/client'
 import { useChartWidth } from './use-chart-width'
 import { ChartEmpty } from './ChartEmpty'
 import { DEFAULT_FRAME } from './types'
@@ -38,6 +38,7 @@ export function RatioChart({
   height?: number
 }) {
   const fmt = useFormatters()
+  const { t } = useLocale()
   const [ref, width] = useChartWidth()
   const [hover, setHover] = useState<number | null>(null)
 
@@ -57,7 +58,7 @@ export function RatioChart({
   }, [periods.length, padLeft, padTop, plotWidth, plotHeight])
 
   if (periods.length === 0 || series.length === 0) {
-    return <ChartEmpty height={height} message="No commitment data in this period." />
+    return <ChartEmpty height={height} message={t.common.noData} />
   }
 
   const { ticks, x, y } = geometry

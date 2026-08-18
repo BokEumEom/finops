@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { formatSignedPercent } from '@/lib/format'
-import { useFormatters } from '@/lib/i18n/client'
+import { useFormatters, useLocale } from '@/lib/i18n/client'
 import { useChartWidth } from './use-chart-width'
 import { ChartEmpty } from './ChartEmpty'
 
@@ -25,8 +25,8 @@ export interface DeltaDatum {
   readonly previous?: number
 }
 
-const HEIGHT = 200
-const PAD = { left: 52, right: 14, top: 14, bottom: 28 }
+const DEFAULT_HEIGHT = 200
+const PAD = { left: 68, right: 14, top: 14, bottom: 28 }
 
 export function DeltaBars({
   data,
@@ -34,23 +34,27 @@ export function DeltaBars({
   currency,
   selected,
   onSelect,
+  height = DEFAULT_HEIGHT,
 }: {
   data: readonly DeltaDatum[]
   grain: 'daily' | 'monthly'
   currency: string
+  /** Set when the chart shares a row with a taller card, so neither leaves a void. */
+  height?: number
   /** Period the rest of the page is scoped to, highlighted here. */
   selected?: string
   onSelect?: (period: string) => void
 }) {
   const fmt = useFormatters(currency)
+  const { t } = useLocale()
   const [ref, width] = useChartWidth()
   const [hover, setHover] = useState<number | null>(null)
 
   const points = data.filter((d) => d.change !== undefined)
-  if (points.length === 0) return <ChartEmpty height={HEIGHT} message="No prior period to compare." />
+  if (points.length === 0) return <ChartEmpty height={height} message={t.changes.noPrior} />
 
   const plotWidth = Math.max(1, width - PAD.left - PAD.right)
-  const plotHeight = HEIGHT - PAD.top - PAD.bottom
+  const plotHeight = height - PAD.top - PAD.bottom
 
   // Symmetric scale: a small decrease must not look like a large one because it
   // happened to be the only negative bar.
@@ -70,7 +74,7 @@ export function DeltaBars({
       <svg
         className="chart-svg"
         width={width}
-        height={HEIGHT}
+        height={height}
         role="img"
         aria-label="Period-over-period change"
         onMouseLeave={() => setHover(null)}
@@ -104,7 +108,7 @@ export function DeltaBars({
         {points.map((datum, i) => {
           const change = datum.change ?? 0
           const top = change >= 0 ? y(change) : zeroY
-          const height = Math.max(2, Math.abs(y(change) - zeroY))
+          const barHeight = Math.max(2, Math.abs(y(change) - zeroY))
           const isSelected = selected === datum.period
 
           return (
@@ -113,7 +117,7 @@ export function DeltaBars({
                 x={x(i) - barWidth / 2}
                 y={top}
                 width={barWidth}
-                height={height}
+                height={barHeight}
                 rx={2}
                 fill={change >= 0 ? 'var(--series-8)' : 'var(--series-1)'}
                 opacity={hover === null || hover === i ? 1 : 0.5}
@@ -152,7 +156,7 @@ export function DeltaBars({
               <text
                 key={datum.period}
                 x={x(i)}
-                y={HEIGHT - 9}
+                y={height - 9}
                 textAnchor="middle"
                 fontSize={11}
                 fill="var(--ink-muted)"
