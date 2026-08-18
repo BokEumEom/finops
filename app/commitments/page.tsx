@@ -1,0 +1,392 @@
+import {
+  EXPIRY_WARNING_DAYS,
+  averageRatio,
+  commitmentState,
+  daysUntil,
+  expiryImpact,
+  groupByExpiry,
+  monthlyRate,
+  summarizeLoss,
+  type Commitment,
+  type PaymentOption,
+} from '@finops/core'
+import { Legend } from '@/components/chart/Legend'
+import { RatioChart, RatioTableView } from '@/components/chart/RatioChart'
+import { Card, PageHead } from '@/components/ui/Card'
+import { FilterBar } from '@/components/ui/FilterBar'
+import { StatTile } from '@/components/ui/StatTile'
+import { STATUS_COLORS } from '@/lib/colors'
+import { getPageContext, type SearchParams } from '@/lib/page-data'
+import { dayCount } from '@/lib/ranges'
+import { getSource } from '@/lib/source'
+
+/** Cost data is never baked into the build. See app/anomalies/page.tsx. */
+export const dynamic = 'force-dynamic'
+
+/**
+ * Commitments — the one screen with a deadline on it.
+ *
+ * Ordered by urgency rather than by tidiness: what is about to lapse comes
+ * first, then whether the current book is the right size, then the inventory.
+ * A practitioner who reads only the first card should still have learned the
+ * thing that costs money to miss.
+ */
+export default async function CommitmentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>
+}) {
+  const context = await getPageContext(await searchParams)
+  const { range, grain, meta, t, fmt } = context
+
+  const report = await getSource().commitments(range, grain)
+  const today = meta.endDate
+
+  const cliffs = groupByExpiry(report.commitments, today)
+  const loss = summarizeLoss(report.periods)
+
+  // Per elapsed day, not per period. A 30-day range at monthly grain has one or
+  // two partial buckets, and dividing by their count made the same portfolio
+  // report a different exposure on every range setting.
+  const days = dayCount(range)
+  const monthlySavings = monthlyRate(loss.savings, days)
+  const monthlyUnused = monthlyRate(loss.unusedCommitment, days)
+
+  const avgCoverage = averageRatio(report.periods, (p) => p.coverage)
+  const avgUtilization = averageRatio(report.periods, (p) => p.utilization)
+
+  const periods = report.periods.map((p) => p.period)
+  const ratioSeries = [
+    {
+      key: t.commitments.coverage,
+      color: 'var(--series-1)',
+      values: report.periods.map((p) => p.coverage),
+    },
+    {
+      key: t.commitments.utilization,
+      color: 'var(--series-3)',
+      values: report.periods.map((p) => p.utilization),
+    },
+  ]
+
+  const paymentLabels: Record<PaymentOption, string> = {
+    NoUpfront: t.commitments.paymentNoUpfront,
+    PartialUpfront: t.commitments.paymentPartialUpfront,
+    AllUpfront: t.commitments.paymentAllUpfront,
+    Unknown: t.commitments.paymentUnknown,
+  }
+
+  const stateLabels = {
+    active: t.commitments.stateActive,
+    expiring: t.commitments.stateExpiring,
+    expired: t.commitments.stateExpired,
+    queued: t.commitments.stateQueued,
+  }
+
+  return (
+    <>
+      <PageHead title={t.commitments.title} description={t.commitments.description} />
+
+      <FilterBar showMetric={false} />
+
+      {report.unavailable ? (
+        <div
+          className="notice"
+          style={{ marginBottom: 16, borderLeftColor: 'var(--warning)' }}
+          role="status"
+        >
+          <span aria-hidden style={{ lineHeight: 1.4 }}>
+            ◆
+          </span>
+          <p style={{ margin: 0 }}>{report.unavailable}</p>
+        </div>
+      ) : null}
+
+      {/* The deadline, first and loudest. */}
+      {cliffs.map((cliff) => {
+        const impact = expiryImpact(
+          cliff.commitments,
+          report.commitments,
+          monthlySavings,
+          monthlyUnused,
+        )
+
+        return (
+          <div
+            key={cliff.endDate}
+            className="notice"
+            style={{ marginBottom: 16, borderLeftColor: 'var(--critical)' }}
+            role="alert"
+          >
+            <span aria-hidden style={{ lineHeight: 1.4 }}>
+              ◆
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <p style={{ margin: 0 }}>
+                <strong>
+                  {t.commitments.cliffHeadline(cliff.commitments.length, fmt.dayLong(cliff.endDate))}
+                </strong>{' '}
+                <span className="badge" style={{ marginLeft: 4 }}>
+                  <span
+                    className="badge-dot"
+                    style={{ background: STATUS_COLORS.critical }}
+                    aria-hidden
+                  />
+                  {t.commitments.daysRemaining(cliff.daysRemaining)}
+                </span>
+              </p>
+              <p style={{ margin: '6px 0 0' }}>
+                {t.commitments.cliffBody(
+                  fmt.currency(cliff.monthlyCommitment),
+                  fmt.currency(impact.monthlyIncrease),
+                )}
+              </p>
+              <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--ink-muted)' }}>
+                {t.commitments.impactEstimated} {t.commitments.cliffAction}
+              </p>
+            </div>
+          </div>
+        )
+      })}
+
+      <div className="grid grid-4" style={{ marginBottom: 16 }}>
+        <StatTile
+          label={t.commitments.coverageStat}
+          value={avgCoverage === undefined ? '—' : fmt.percent(avgCoverage)}
+          foot={<span>{t.commitments.coverageFoot}</span>}
+        />
+        <StatTile
+          label={t.commitments.utilizationStat}
+          value={avgUtilization === undefined ? '—' : fmt.percent(avgUtilization)}
+          foot={<span>{t.commitments.utilizationFoot}</span>}
+        />
+        <StatTile
+          label={t.commitments.unusedCommitment}
+          value={fmt.currency(loss.unusedCommitment)}
+          foot={<span>{t.commitments.unusedFoot}</span>}
+        />
+        <StatTile
+          label={t.commitments.uncoveredOnDemand}
+          value={fmt.currency(loss.uncoveredOnDemand)}
+          foot={<span>{t.commitments.uncoveredFoot}</span>}
+        />
+      </div>
+
+      {/*
+        Coverage and utilization share one percentage axis. That is the whole
+        point of putting them together — two ratios of the same kind, directly
+        comparable, and never a second y-axis.
+      */}
+      <div className="grid" style={{ marginBottom: 16 }}>
+        <Card title={t.commitments.coverageTitle} subtitle={t.commitments.coverageSub}>
+          <RatioChart periods={periods} series={ratioSeries} grain={grain} />
+          <Legend series={ratioSeries} />
+          <RatioTableView
+            periods={periods}
+            series={ratioSeries}
+            grain={grain}
+            caption={t.commitments.coverageTitle}
+          />
+        </Card>
+      </div>
+
+      <div className="grid grid-2" style={{ marginBottom: 16 }}>
+        <Card title={t.commitments.lossTitle} subtitle={t.commitments.lossSub}>
+          <p style={{ margin: '0 0 14px', fontSize: 13.5, color: 'var(--ink-2)' }}>
+            <strong>
+              {loss.posture === 'over-committed'
+                ? t.commitments.postureOver
+                : loss.posture === 'under-committed'
+                  ? t.commitments.postureUnder
+                  : t.commitments.postureBalanced}
+            </strong>
+          </p>
+          <dl style={{ display: 'grid', gap: 12, margin: 0 }}>
+            {[
+              {
+                term: t.commitments.unusedCommitment,
+                value: loss.unusedCommitment,
+                hint: t.commitments.unusedFoot,
+                color: 'var(--series-8)',
+              },
+              {
+                term: t.commitments.uncoveredOnDemand,
+                value: loss.uncoveredOnDemand,
+                hint: t.commitments.uncoveredFoot,
+                color: 'var(--series-5)',
+              },
+              {
+                term: t.commitments.savings,
+                value: loss.savings,
+                hint: t.commitments.savingsFoot,
+                color: 'var(--series-1)',
+              },
+            ].map((item) => (
+              <div
+                key={item.term}
+                style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}
+              >
+                <span className="swatch" style={{ background: item.color }} aria-hidden />
+                <dt style={{ fontSize: 13, color: 'var(--ink-2)', flex: 1 }}>
+                  {item.term}
+                  <span style={{ display: 'block', fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                    {item.hint}
+                  </span>
+                </dt>
+                <dd
+                  style={{
+                    margin: 0,
+                    fontSize: 16,
+                    fontWeight: 600,
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {fmt.currency(item.value)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+
+        <Card
+          title={t.commitments.expiryTitle}
+          subtitle={t.commitments.expirySub(EXPIRY_WARNING_DAYS)}
+        >
+          {cliffs.length === 0 ? (
+            <p style={{ color: 'var(--ink-muted)', fontSize: 13, margin: 0 }}>
+              {t.commitments.expiryNone}
+            </p>
+          ) : (
+            <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 12 }}>
+              {cliffs.map((cliff) => (
+                <li key={cliff.endDate}>
+                  <div
+                    style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}
+                  >
+                    <strong style={{ fontSize: 13.5 }}>{fmt.dayLong(cliff.endDate)}</strong>
+                    <span style={{ fontSize: 13.5, fontVariantNumeric: 'tabular-nums' }}>
+                      {fmt.currency(cliff.monthlyCommitment)}
+                    </span>
+                  </div>
+                  <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--ink-muted)' }}>
+                    {t.commitments.daysRemaining(cliff.daysRemaining)} ·{' '}
+                    {cliff.commitments.map((c) => c.type).join(', ')}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+
+      <Card
+        title={t.commitments.inventoryTitle}
+        subtitle={t.commitments.inventorySub(report.commitments.length)}
+      >
+        {report.commitments.length === 0 ? (
+          <p style={{ color: 'var(--ink-muted)', fontSize: 13, margin: 0 }}>
+            {t.commitments.empty}
+          </p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th scope="col">{t.commitments.colType}</th>
+                  <th scope="col">{t.commitments.colScope}</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>
+                    {t.commitments.colQuantity}
+                  </th>
+                  <th scope="col">{t.commitments.colPayment}</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>
+                    {t.commitments.colMonthly}
+                  </th>
+                  <th scope="col">{t.commitments.colEnds}</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>
+                    {t.commitments.colRemaining}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.commitments.map((commitment) => (
+                  <CommitmentRow
+                    key={commitment.id}
+                    commitment={commitment}
+                    today={today}
+                    stateLabel={stateLabels[commitmentState(commitment, today)]}
+                    paymentLabel={paymentLabels[commitment.paymentOption]}
+                    expiredLabel={t.commitments.expired}
+                    formatCurrencyValue={fmt.currency}
+                    formatDate={fmt.dayLong}
+                    formatCount={fmt.count}
+                    daysLabel={t.commitments.daysRemaining}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </>
+  )
+}
+
+function CommitmentRow({
+  commitment,
+  today,
+  stateLabel,
+  paymentLabel,
+  expiredLabel,
+  formatCurrencyValue,
+  formatDate,
+  formatCount,
+  daysLabel,
+}: {
+  commitment: Commitment
+  today: string
+  stateLabel: string
+  paymentLabel: string
+  expiredLabel: string
+  formatCurrencyValue: (value: number) => string
+  formatDate: (iso: string) => string
+  formatCount: (value: number) => string
+  daysLabel: (days: number) => string
+}) {
+  const remaining = daysUntil(commitment.endDate, today)
+  const state = commitmentState(commitment, today)
+
+  return (
+    <tr>
+      <td className="name">
+        <span className="badge">
+          <span
+            className="badge-dot"
+            style={{
+              background:
+                state === 'expiring'
+                  ? STATUS_COLORS.critical
+                  : state === 'expired'
+                    ? STATUS_COLORS.serious
+                    : STATUS_COLORS.good,
+            }}
+            aria-hidden
+          />
+          {stateLabel}
+        </span>{' '}
+        {commitment.type}
+      </td>
+      <td style={{ color: 'var(--ink-2)' }}>{commitment.scope}</td>
+      <td className="num" style={{ color: 'var(--ink-muted)' }}>
+        {commitment.quantity === undefined ? '—' : formatCount(commitment.quantity)}
+      </td>
+      <td style={{ color: 'var(--ink-2)' }}>{paymentLabel}</td>
+      <td className="num" style={{ fontWeight: 600 }}>
+        {formatCurrencyValue(commitment.monthlyCommitment)}
+      </td>
+      <td>{formatDate(commitment.endDate)}</td>
+      <td className="num" style={{ color: remaining <= 30 ? 'var(--critical)' : 'var(--ink-muted)' }}>
+        {remaining > 0 ? daysLabel(remaining) : expiredLabel}
+      </td>
+    </tr>
+  )
+}

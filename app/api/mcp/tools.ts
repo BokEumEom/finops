@@ -8,7 +8,17 @@ import {
   SELECTABLE_COST_METRICS,
 } from '@finops/focus'
 import type { CostColumn, DateRange, DimensionColumn, Grain } from '@finops/focus'
-import { SHARED_COST_STRATEGIES, allocate } from '@finops/core'
+import {
+  SHARED_COST_STRATEGIES,
+  allocate,
+  averageRatio,
+  commitmentState,
+  daysUntil,
+  expiryImpact,
+  groupByExpiry,
+  monthlyRate,
+  summarizeLoss,
+} from '@finops/core'
 import type { SharedCostStrategy } from '@finops/core'
 import { getSource } from '@/lib/source'
 
@@ -300,6 +310,81 @@ export const TOOLS = [
           forecastBreach: b.forecast > b.monthlyLimit,
           utilization: b.monthlyLimit > 0 ? b.actual / b.monthlyLimit : null,
         })),
+      })
+    },
+  },
+
+  {
+    name: 'finops_list_commitments',
+    config: {
+      title: 'List commitments',
+      description:
+        'Savings Plans and Reserved Instances: inventory with expiry dates, coverage, utilization, and loss structure. ' +
+        'Coverage and utilization are different questions — coverage is the share of eligible spend a commitment paid for, ' +
+        'utilization is the share of the commitment actually consumed. Low coverage means buy more; low utilization means ' +
+        'buy less. Never combine them into one score, and never report the two loss figures netted against each other.',
+      inputSchema: z.object({
+        range: rangeSchema.optional(),
+        grain: z.enum(['daily', 'monthly']).optional(),
+      }),
+    },
+    handler: async (args: { range?: DateRange; grain?: Grain }) => {
+      const range = await resolveRange(args.range)
+      const grain = args.grain ?? 'monthly'
+      const [report, meta] = await Promise.all([
+        getSource().commitments(range, grain),
+        getSource().getMeta(),
+      ])
+
+      const today = meta.endDate
+      const loss = summarizeLoss(report.periods)
+      const days = Math.max(
+        1,
+        Math.round(
+          (new Date(`${range.end}T00:00:00Z`).getTime() -
+            new Date(`${range.start}T00:00:00Z`).getTime()) /
+            86_400_000,
+        ),
+      )
+      const monthlySavings = monthlyRate(loss.savings, days)
+      const monthlyUnused = monthlyRate(loss.unusedCommitment, days)
+
+      return text({
+        range,
+        asOf: today,
+        commitments: report.commitments.map((c) => ({
+          ...c,
+          state: commitmentState(c, today),
+          daysRemaining: daysUntil(c.endDate, today),
+        })),
+        expiringSoon: groupByExpiry(report.commitments, today).map((group) => {
+          const impact = expiryImpact(
+            group.commitments,
+            report.commitments,
+            monthlySavings,
+            monthlyUnused,
+          )
+          return {
+            endDate: group.endDate,
+            daysRemaining: group.daysRemaining,
+            count: group.commitments.length,
+            monthlyCommitment: group.monthlyCommitment,
+            estimatedMonthlyIncreaseIfNotRenewed: impact.monthlyIncrease,
+            // Stated so an agent relaying this figure can say so too.
+            estimateBasis:
+              'Apportioned by commitment size from portfolio-wide savings; assumes a uniform discount rate.',
+          }
+        }),
+        averages: {
+          coverage: averageRatio(report.periods, (p) => p.coverage) ?? null,
+          utilization: averageRatio(report.periods, (p) => p.utilization) ?? null,
+        },
+        loss,
+        periods: report.periods,
+        unavailable: report.unavailable,
+        warning: meta.isSeed
+          ? 'Synthetic seed data. These commitments do not exist.'
+          : undefined,
       })
     },
   },

@@ -120,6 +120,20 @@ data "aws_iam_policy_document" "cost_read" {
   }
 
   statement {
+    sid    = "CommitmentInventoryRead"
+    effect = "Allow"
+    # Cost Explorer knows what a commitment saved; it does not know when one
+    # ends. Expiry lives only in these APIs. Read-only, and free to call.
+    actions = [
+      "savingsplans:DescribeSavingsPlans",
+      "savingsplans:ListTagsForResource",
+      "rds:DescribeReservedDBInstances",
+      "ec2:DescribeReservedInstances",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
     sid    = "DataExportsRead"
     effect = "Allow"
     actions = [

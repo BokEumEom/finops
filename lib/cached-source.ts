@@ -82,6 +82,15 @@ export function withCache(source: CostSource, namespace: string): CostSource {
 
     listAnomalies: cache('listAnomalies', () => source.listAnomalies(), ANOMALY_TTL_SECONDS),
 
+    // Four billable Cost Explorer calls plus three free describes. Worth caching
+    // hard: an expiry date does not change between page views, and the money
+    // figures move on the same schedule as everything else.
+    commitments: cache(
+      'commitments',
+      (range: DateRange, grain?: Grain) => source.commitments(range, grain),
+      COST_TTL_SECONDS,
+    ),
+
     // Deliberately uncached: it makes no billable call, and `apiSpendUsd` is a
     // live counter that a cached copy would pin at whatever it was first read as.
     getMeta: () => source.getMeta(),

@@ -24,10 +24,26 @@ export interface SeedAnomalyRecord {
   readonly cause: string
 }
 
+export interface SeedCommitment {
+  readonly id: string
+  readonly type: string
+  readonly category: 'Spend' | 'Usage'
+  readonly scope: string
+  readonly paymentOption: 'NoUpfront' | 'PartialUpfront' | 'AllUpfront'
+  readonly quantity?: number
+  readonly monthlyCommitment: number
+  readonly hourlyCommitment?: number
+  readonly startDate: string
+  readonly endDate: string
+  readonly region?: string
+  readonly accountId?: string
+}
+
 export interface Dataset {
   readonly rows: readonly FocusRow[]
   readonly budgets: readonly SeedBudget[]
   readonly anomalies: readonly SeedAnomalyRecord[]
+  readonly commitments: readonly SeedCommitment[]
   readonly meta: {
     readonly seed: number
     readonly startDate: string
@@ -86,6 +102,7 @@ export function generateDataset(options: GenerateOptions = {}): Dataset {
     rows,
     budgets: buildBudgets(rows),
     anomalies: buildAnomalyRecords(end),
+    commitments: buildCommitments(end, monthlyCommitted(commitmentByAccountDay, days.length)),
     meta: {
       seed,
       startDate: toIsoDate(start),
@@ -93,6 +110,107 @@ export function generateDataset(options: GenerateOptions = {}): Dataset {
       generatedFor: 'Acme Delivery — synthetic FOCUS 1.2 dataset',
     },
   }
+}
+
+/**
+ * The commitment inventory.
+ *
+ * Deliberately includes a **cliff**: three commitments ending on the same day,
+ * 26 days after the dataset ends. That is not decoration — it is the shape the
+ * feature exists to catch, and a demo dataset where nothing ever expires would
+ * let the expiry screen ship untested against anything but a unit test.
+ *
+ * It also mirrors what real estates do. Commitments get bought in a batch during
+ * one optimization push, so they come due in a batch a year later, and the
+ * exposure is the sum rather than the largest line.
+ */
+function monthlyCommitted(byAccountDay: ReadonlyMap<string, number>, dayCount: number): number {
+  const total = [...byAccountDay.values()].reduce((sum, v) => sum + v, 0)
+  return dayCount > 0 ? (total / dayCount) * 30.436875 : 0
+}
+
+function buildCommitments(end: Date, monthlyTotal: number): SeedCommitment[] {
+  const cliff = toIsoDate(addDays(end, 26))
+  const anniversary = (days: number) => toIsoDate(addDays(end, days))
+  const yearBefore = (iso: string) => toIsoDate(addDays(new Date(`${iso}T00:00:00.000Z`), -365))
+
+  // Sized from the generated charge rows, not from constants.
+  //
+  // The first version copied the real account's figures ($1,106/month and so on)
+  // into a dataset whose spend is thirty times larger. Every number was
+  // individually plausible and the ratio between them was nonsense: the screen
+  // reported a $19,556/month exposure from $1,528/month of commitments. A demo
+  // dataset has to be internally consistent or it teaches the wrong arithmetic.
+  const SHARES = [0.4536, 0.1563, 0.0168, 0.3043, 0.0690] as const
+  const size = (index: number) => Math.round(monthlyTotal * (SHARES[index] ?? 0))
+
+  const fleet: readonly Omit<SeedCommitment, 'startDate'>[] = [
+    {
+      id: 'sp-compute-1',
+      type: 'Compute Savings Plan',
+      category: 'Spend',
+      scope: 'Fargate / EC2 / Lambda',
+      paymentOption: 'NoUpfront',
+      monthlyCommitment: size(0),
+      hourlyCommitment: size(0) / 730,
+      endDate: cliff,
+      accountId: ACCOUNTS[0]?.id,
+    },
+    {
+      id: 'ri-db-r7g-large',
+      type: 'RDS Reserved Instance',
+      category: 'Usage',
+      scope: 'db.r7g.large (Aurora MySQL)',
+      paymentOption: 'NoUpfront',
+      quantity: 2,
+      monthlyCommitment: size(1),
+      hourlyCommitment: size(1) / 730,
+      endDate: cliff,
+      region: 'ap-northeast-2',
+      accountId: ACCOUNTS[0]?.id,
+    },
+    {
+      id: 'ri-db-t4g-medium',
+      type: 'RDS Reserved Instance',
+      category: 'Usage',
+      scope: 'db.t4g.medium (Aurora MySQL)',
+      paymentOption: 'NoUpfront',
+      quantity: 1,
+      monthlyCommitment: size(2),
+      hourlyCommitment: size(2) / 730,
+      endDate: cliff,
+      region: 'ap-northeast-2',
+      accountId: ACCOUNTS[0]?.id,
+    },
+    // Staggered, so the screen has to distinguish "soon" from "eventually"
+    // rather than listing everything it holds.
+    {
+      id: 'sp-compute-2',
+      type: 'Compute Savings Plan',
+      category: 'Spend',
+      scope: 'Fargate / EC2',
+      paymentOption: 'PartialUpfront',
+      monthlyCommitment: size(3),
+      hourlyCommitment: size(3) / 730,
+      endDate: anniversary(212),
+      accountId: ACCOUNTS[1]?.id,
+    },
+    {
+      id: 'ri-cache-r7g',
+      type: 'ElastiCache Reserved Node',
+      category: 'Usage',
+      scope: 'cache.r7g.large',
+      paymentOption: 'AllUpfront',
+      quantity: 2,
+      monthlyCommitment: size(4),
+      hourlyCommitment: size(4) / 730,
+      endDate: anniversary(340),
+      region: 'ap-northeast-2',
+      accountId: ACCOUNTS[2]?.id,
+    },
+  ]
+
+  return fleet.map((c) => ({ ...c, startDate: yearBefore(c.endDate) }))
 }
 
 /**

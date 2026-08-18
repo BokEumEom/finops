@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detectHost, type HostInfo } from '@finops/core'
+import { ProviderError, detectHost, type HostInfo } from '@finops/core'
 import { resolveHubStrategy, toProviderError } from './credentials'
 
 /**
@@ -99,6 +99,15 @@ describe('toProviderError', () => {
     const error = toProviderError({ name: 'AccessDenied' }, HUB, false)
     expect(error.message).toContain('trust policy')
     expect(error.message).not.toContain('ExternalId')
+  })
+
+  it('passes an already-classified error through unchanged', () => {
+    // Re-wrapping relabelled a budget refusal as an upstream failure, which
+    // reads as "AWS is broken" rather than "this deployment declined to spend".
+    const budgetError = new ProviderError('budget_exceeded', 'Refusing to spend more.')
+
+    expect(toProviderError(budgetError)).toBe(budgetError)
+    expect(toProviderError(budgetError).kind).toBe('budget_exceeded')
   })
 
   it('keeps its kinds stable for throttling and expiry', () => {

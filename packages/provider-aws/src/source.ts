@@ -12,6 +12,7 @@ import {
   type Anomaly,
   type ApiBudget,
   type Budget,
+  type CommitmentReport,
   type Connection,
   type CostSource,
   type CoverageReport,
@@ -203,6 +204,68 @@ export class AwsCostSource implements CostSource {
     )
 
     return results.flat().sort((a, b) => b.startDate.localeCompare(a.startDate))
+  }
+
+  /**
+   * Merged across connections.
+   *
+   * Inventories concatenate; period metrics are summed, because coverage across
+   * an organization is a property of the whole estate rather than an average of
+   * per-account ratios. Averaging ratios would let a tiny account with 0%
+   * coverage drag the number down as hard as the one carrying the spend.
+   */
+  async commitments(range: DateRange, grain: Grain = 'monthly'): Promise<CommitmentReport> {
+    const reports = await this.eachConnection((connection) =>
+      this.provider.commitments(connection, range, grain),
+    )
+
+    const commitments = reports.flatMap((r) => r.commitments)
+    const unavailable = reports.map((r) => r.unavailable).filter(Boolean)
+
+    const merged = new Map<string, { unused: number; uncovered: number; savings: number; covered: number; committed: number }>()
+    for (const report of reports) {
+      for (const period of report.periods) {
+        const acc = merged.get(period.period) ?? {
+          unused: 0,
+          uncovered: 0,
+          savings: 0,
+          covered: 0,
+          committed: 0,
+        }
+        // Reconstruct the absolute amounts each ratio was computed from, so the
+        // merged ratio is a true estate-wide figure rather than a mean of means.
+        const eligible = period.coverage === undefined ? 0 : period.uncoveredOnDemand / (1 - period.coverage || 1)
+        acc.covered += Number.isFinite(eligible) ? eligible - period.uncoveredOnDemand : 0
+        acc.committed += period.utilization === undefined ? 0 : period.unusedCommitment / (1 - period.utilization || 1)
+        acc.unused += period.unusedCommitment
+        acc.uncovered += period.uncoveredOnDemand
+        acc.savings += period.savings
+        merged.set(period.period, acc)
+      }
+    }
+
+    const periods = [...merged.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([period, acc]) => {
+        const eligible = acc.covered + acc.uncovered
+        const used = Math.max(0, acc.committed - acc.unused)
+        return {
+          period,
+          ...(eligible > 0 ? { coverage: acc.covered / eligible } : {}),
+          ...(acc.committed > 0 ? { utilization: used / acc.committed } : {}),
+          unusedCommitment: acc.unused,
+          uncoveredOnDemand: acc.uncovered,
+          savings: acc.savings,
+        }
+      })
+
+    return {
+      commitments: commitments.sort(
+        (a, b) => a.endDate.localeCompare(b.endDate) || b.monthlyCommitment - a.monthlyCommitment,
+      ),
+      periods,
+      ...(unavailable.length > 0 ? { unavailable: unavailable.join(' ') } : {}),
+    }
   }
 
   async getMeta(): Promise<SourceMeta> {

@@ -6,6 +6,7 @@ import type {
   FocusResultSet,
   Grain,
 } from '@finops/focus'
+import type { CommitmentReport } from '../commitment'
 
 export type ProviderId = 'aws' | 'azure' | 'gcp' | 'oci'
 
@@ -51,6 +52,7 @@ export interface ProviderCapabilities {
     readonly budgets: boolean
     readonly forecast: boolean
     readonly tagGrouping: boolean
+    readonly commitments: boolean
   }
 }
 
@@ -132,6 +134,7 @@ export interface CostProvider {
   ): Promise<readonly { period: string; groupValue: string | null; cost: number }[]>
 
   listAnomalies?(connection: Connection, range: DateRange): Promise<readonly Anomaly[]>
+  commitments?(connection: Connection, range: DateRange, grain?: Grain): Promise<CommitmentReport>
   listBudgets?(connection: Connection): Promise<readonly Budget[]>
   getForecast?(connection: Connection, query: FocusQuery): Promise<readonly ForecastPoint[]>
 }

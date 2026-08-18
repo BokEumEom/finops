@@ -15,10 +15,10 @@ closes, a decision changes, or a known gap opens or closes.
 
 | | |
 | --- | --- |
-| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) |
-| **Next up** | M4 commitments (only item with a real deadline — see §7) |
+| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · **M4 commitments** |
+| **Next up** | Overview redesign, or M5/M7 — nothing left has a date (see §7) |
 | **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
-| **Tests** | 105 passing across 10 files |
+| **Tests** | 133 passing across 12 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
 
 ### Run it
@@ -36,8 +36,8 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
 
 ## 2. What is built and verified
 
-- **Seven screens** — Overview, Explorer, Allocation, Coverage, Budgets,
-  Anomalies, Connections. All render from either source.
+- **Eight screens** — Overview, Explorer, Allocation, Coverage, Budgets,
+  Commitments, Anomalies, Connections. All render from either source.
 - **Two interchangeable data sources** behind one `CostSource` contract:
   a seeded 111,162-row FOCUS dataset, and live AWS Cost Explorer.
 - **AWS adapter** — Cost Explorer → FOCUS. `NetAmortizedCost` → `EffectiveCost`.
@@ -58,7 +58,11 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
   Korean dictionary is typed as the English one, so a missing key fails the build
   rather than rendering English inside a Korean sentence. Numbers follow the
   language: `$250.2K` / `$25만`, `Jul 14` / `7월 14일`.
-- **MCP server** at `/api/mcp` — 8 provider-agnostic tools, 2 resources, 2 prompts.
+- **Commitments (M4)** — expiry cliffs grouped by end date, coverage and
+  utilization on one shared percentage axis, and the two losses reported
+  separately and never netted. Non-renewal impact is the *discount* that stops,
+  apportioned by commitment size and labelled as an estimate.
+- **MCP server** at `/api/mcp` — 9 provider-agnostic tools, 2 resources, 2 prompts.
 - **Deploy templates** — CloudFormation (hub + member roles), Terraform module,
   both clean under `cfn-lint` / `terraform validate`.
 - **CI** — `.github/workflows/ci.yml`: check, build, cfn-lint, terraform validate,
@@ -93,7 +97,6 @@ tense and it read as shipped.
 | Allocation mapping layer (tag → entity → effective-dated org) | M7 | A team rename silently rewrites history |
 | Commitment-benefit redistribution across teams | M7 | Distinct from the shared-cost strategies that ship |
 | Unit economics (cost per order / request / revenue) | M5 | The metric practitioners say actually motivates engineers |
-| Commitment expiry, SP coverage/utilization, loss structure | M4 | See §7 — this one has a date attached |
 | Resource-level detail beyond 14 days | M3 | Coverage screen reports it as unavailable rather than empty |
 | `provider-conformance` suite | M6 | Deferred until Azure exists to test against |
 | Elasticity metrics | — | Only a seed-generator parameter, no screen |
@@ -102,6 +105,9 @@ tense and it read as shipped.
 | MCP tool descriptions are English-only | — | The UI is translated; the agent-facing surface is not |
 | Locale is not in the URL | — | A shared link cannot force a language (deliberate — see i18n/locales.ts) |
 | AWS deploy templates never deployed | — | `cfn-lint` passes; the trust policies are unexercised |
+| Commitment purchase recommendations | — | Deliberate: this surfaces facts, not a vendor's advice about buying from that vendor |
+| Reservations are listed for one region only | — | An estate with RIs in several regions under-reports. Savings Plans are global and unaffected |
+| The AWS commitment path is mock-tested only | — | Never run against a live account; the seed path is verified end to end |
 
 ---
 
@@ -177,22 +183,24 @@ authentication to protect the screen that edits them.
 
 ## 7. Next action, and why
 
-**M4 — commitment expiry and coverage.** It is the only outstanding item with a
-real deadline.
+**M4 is done.** The 2026-09-08 expiry in account 571279452153 now has a screen,
+an MCP tool, and an Overview tile counting down to it. Pointing the dashboard at
+that account will show the cliff — that has not been done yet, because doing so
+costs Cost Explorer requests and the account holder should choose when.
 
-The account's own FinOps report shows **four commitments expiring together on
-2026-09-08** — a Compute Savings Plan at $1,106/month and three RDS Reserved
-Instances at $452/month. If they are not renegotiated, September reverts to
-on-demand list pricing at roughly **+$620/month**. The dashboard is silent about
-this today, even though the required IAM permissions
-(`ce:GetSavingsPlansUtilization`, `ce:GetReservationUtilization`) are already in
-the published policy.
+Nothing remaining has a date. The open choices, in the order I would take them:
 
-The same report shows Savings Plan coverage fell 95% → 64% and that $981 of
-unused commitment was paid for over twelve months. Both are computable from
-permissions already granted.
-
-Everything else — M5, M7 — can happen at any time. This one has a date.
+1. **Overview redesign** — a period-over-period waterfall that reconciles to the
+   delta, Top-5 small multiples on a shared axis (stacked bars cannot show a
+   single service's trend), and a derived findings list. Analysis and reasoning
+   are in the conversation of 2026-08-18; roughly half the findings are
+   computable today and the rest need M5.
+2. **M7 allocation mapping layer** — closes the gap where documentation was
+   wrong, and stops a team rename rewriting history.
+3. **M5 unit economics** — worth waiting for FOCUS 1.5, which introduces the
+   Price Sheet and token economics precisely for this.
+4. **Authentication** — still the prerequisite for any settings UI, and still a
+   live exposure on a publicly reachable deployment.
 
 **Counter-argument worth weighing:** §4 (no authentication) is a live exposure
 rather than a future cost. If this deployment is going to be reachable before
@@ -217,6 +225,7 @@ UI remains blocked either way.
 | [0005](docs/adr/0005-bulk-plane-query-engine.md) | Bulk-plane engine deferred; Athena costs the read-only guarantee |
 | [0006](docs/adr/0006-connection-configuration.md) | Connections stay env vars; auth precedes any settings UI |
 | [0007](docs/adr/0007-portable-deployment.md) | Hosting is configuration, not architecture; credentials branch on the host |
+| [0008](docs/adr/0008-commitments-and-the-permissions-they-cost.md) | Commitments on FOCUS 1.4 vocabulary; three `Describe*` actions added |
 
 Open questions live in [PLAN.md §12](PLAN.md).
 
@@ -243,6 +252,10 @@ running something rather than by reading it.
 | The hub role always took the Vercel OIDC path | A container setting `FINOPS_AWS_HUB_ROLE_ARN` — the natural thing for multi-account — failed looking for a token that host never issues, and the error said nothing about why. Every test passed, because none ran off Vercel. |
 | The exposure warning keyed on `VERCEL_ENV` | So the one guard against publishing a cloud bill was inert on exactly the hosts where the port is most likely to be open. |
 | Connections claimed "OIDC federation" everywhere | True on one host of four, printed on the screen people open when credentials are not working. |
+| Expiry impact used portfolio-wide savings | Three commitments worth $1,528/month of a $2,438/month book reported a $19,556/month exposure — off by 16×, confidently, with nothing failing. Attribution has to be proportional or it is not attribution. |
+| The monthly rate divided by period count | A 30-day range at monthly grain has one or two *partial* buckets, so the same portfolio reported $643/month on the page and $9,637/month over MCP. Rates come from elapsed days now. |
+| The seed's commitment inventory contradicted its own charge rows | Real-account figures ($1,106/month) copied into a dataset with thirty times the spend. Every number individually plausible, the ratio between them nonsense. The inventory is derived from the generated charges now. |
+| `toProviderError` re-wrapped an already-classified error | A `budget_exceeded` refusal came back as a generic `upstream` failure — "AWS is broken" instead of "this deployment declined to spend". Found by a test asserting the kind, not by reading the code. |
 | Rendered "vs the previous 30 30 days" | The sentence interpolated the count and was also handed a unit string that already contained it. Both arguments were correctly-typed strings, so nothing failed — found by reading the page in a browser. |
 | The read-only IAM checker flagged `aws:SourceAccount` | A condition key, not an action. Same class of error as the `ce:` regression, in the opposite direction: over-matching instead of under-matching. Fixed by namespace, not by allowlisting one string. |
 

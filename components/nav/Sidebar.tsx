@@ -91,6 +91,19 @@ const GOVERN: readonly NavItem[] = [
     ),
   },
   {
+    href: '/commitments',
+    label: 'commitments',
+    icon: icon(
+      <>
+        <path d="M2.5 3.5h11v9h-11z" />
+        <path d="M2.5 6.5h11" />
+        <path d="M5.5 3.5v-1.5" />
+        <path d="M10.5 3.5v-1.5" />
+        <path d="M8 9.5h2.5" />
+      </>,
+    ),
+  },
+  {
     href: '/anomalies',
     label: 'anomalies',
     icon: icon(

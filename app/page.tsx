@@ -6,6 +6,8 @@ import { TrendChart } from '@/components/chart/TrendChart'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
 import { StatTile } from '@/components/ui/StatTile'
+import Link from 'next/link'
+import { groupByExpiry } from '@finops/core'
 import { MAX_SERIES, OTHER_LABEL, buildColorScale, orderSeries } from '@/lib/colors'
 import { getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
 import { previousRange } from '@/lib/ranges'
@@ -26,7 +28,7 @@ export default async function OverviewPage({
   const store = getSource()
   const prior = previousRange(range)
 
-  const [total, priorTotal, listTotal, billedTotal, trend, byService, priorByService, coverage, anomalies] =
+  const [total, priorTotal, listTotal, billedTotal, trend, byService, priorByService, coverage, anomalies, commitmentReport] =
     await Promise.all([
       store.totalCost(range, metric),
       store.totalCost(prior, metric),
@@ -44,6 +46,7 @@ export default async function OverviewPage({
       store.queryCosts({ range: prior, metric, grain, groupBy: ['ServiceName'], filters: [] }),
       store.tagCoverage(range, metric, ['team', 'service', 'env']),
       store.listAnomalies(),
+      store.commitments(range, grain),
     ])
 
   const delta = priorTotal > 0 ? (total - priorTotal) / priorTotal : 0
@@ -79,6 +82,12 @@ export default async function OverviewPage({
 
   const coverageRatio =
     coverage.totalCost > 0 ? coverage.fullyTaggedCost / coverage.totalCost : 0
+
+  // The only figure on this page with a date attached. It replaces the anomaly
+  // count, which was already the headline of its own screen — a tile that
+  // repeats a number one click away is spending the most valuable space on the
+  // dashboard to say nothing new.
+  const nextCliff = groupByExpiry(commitmentReport.commitments, meta.endDate)[0]
 
   return (
     <>
@@ -175,17 +184,32 @@ export default async function OverviewPage({
           value={fmt.percent(effectiveSavingsRate)}
           foot={<span>{t.overview.savingsRateFoot(fmt.currency(listTotal - billedTotal))}</span>}
         />
-        <StatTile
-          label={t.overview.anomaliesDetected}
-          value={fmt.count(anomaliesInRange.length)}
-          foot={
-            <span>
-              {t.overview.anomaliesFoot(
-                fmt.currency(anomaliesInRange.reduce((sum, a) => sum + a.impact, 0)),
-              )}
-            </span>
-          }
-        />
+        {nextCliff ? (
+          <StatTile
+            label={t.overview.nextExpiry}
+            value={t.commitments.daysRemaining(nextCliff.daysRemaining)}
+            foot={
+              <Link href="/commitments" style={{ color: 'inherit' }}>
+                {t.overview.nextExpiryFoot(
+                  nextCliff.commitments.length,
+                  fmt.currency(nextCliff.monthlyCommitment),
+                )}
+              </Link>
+            }
+          />
+        ) : (
+          <StatTile
+            label={t.overview.anomaliesDetected}
+            value={fmt.count(anomaliesInRange.length)}
+            foot={
+              <span>
+                {t.overview.anomaliesFoot(
+                  fmt.currency(anomaliesInRange.reduce((sum, a) => sum + a.impact, 0)),
+                )}
+              </span>
+            }
+          />
+        )}
       </div>
 
       <div className="grid" style={{ marginBottom: 16 }}>

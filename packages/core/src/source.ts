@@ -1,4 +1,5 @@
 import type { CostColumn, DateRange, DimensionColumn, FocusQuery, FocusResultSet, Grain } from '@finops/focus'
+import type { CommitmentReport } from './commitment'
 import type { Anomaly, Budget, DimensionValue } from './provider/types'
 
 /** Cost that carries a given tag key, and cost that does not. */
@@ -85,6 +86,16 @@ export interface CostSource {
   listBudgets(): Promise<readonly Budget[]>
 
   listAnomalies(): Promise<readonly Anomaly[]>
+
+  /**
+   * Commitment inventory, coverage, utilization, and loss structure.
+   *
+   * Returns a report with `unavailable` set rather than throwing when a provider
+   * can answer some of it and not the rest — a partial commitment picture is
+   * still worth showing, and "we could not read your reservations" is a more
+   * useful screen than an error page.
+   */
+  commitments(range: DateRange, grain?: Grain): Promise<CommitmentReport>
 
   getMeta(): Promise<SourceMeta>
 }

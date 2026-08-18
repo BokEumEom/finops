@@ -16,6 +16,7 @@ import {
   insertAnomalies,
   insertBudgets,
   insertCharges,
+  insertCommitments,
   insertMeta,
   truncate,
 } from '@finops/store'
@@ -44,6 +45,7 @@ async function main(): Promise<void> {
     await insertCharges(client, dataset.rows)
     await insertBudgets(client, dataset.budgets)
     await insertAnomalies(client, dataset.anomalies)
+    await insertCommitments(client, dataset.commitments)
     await insertMeta(client, {
       isSeed: 'true',
       seed: String(dataset.meta.seed),
@@ -64,7 +66,8 @@ async function main(): Promise<void> {
   const elapsed = ((performance.now() - startedAt) / 1000).toFixed(1)
   console.info(
     `Wrote ${dataset.rows.length.toLocaleString()} charges, ` +
-      `${dataset.budgets.length} budgets, ${dataset.anomalies.length} anomalies ` +
+      `${dataset.budgets.length} budgets, ${dataset.anomalies.length} anomalies, ` +
+      `${dataset.commitments.length} commitments ` +
       `to ${DB_PATH} in ${elapsed}s (${dataset.meta.startDate} → ${dataset.meta.endDate})`,
   )
 }

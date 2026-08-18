@@ -190,6 +190,11 @@ export function toProviderError(
   roleArn?: string,
   isMemberHop = true,
 ): ProviderError {
+  // Already classified — pass it through. Re-wrapping turned a `budget_exceeded`
+  // refusal into a generic `upstream` failure, which reads as "AWS is broken"
+  // instead of "this deployment declined to spend more money".
+  if (error instanceof ProviderError) return error
+
   const name = (error as { name?: string })?.name ?? ''
   const message = (error as { message?: string })?.message ?? String(error)
 

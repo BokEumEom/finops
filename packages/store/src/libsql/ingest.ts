@@ -23,7 +23,7 @@ export async function createSchema(client: Client): Promise<void> {
 }
 
 export async function truncate(client: Client): Promise<void> {
-  for (const table of ['focus_charge', 'budget', 'anomaly', 'dataset_meta']) {
+  for (const table of ['focus_charge', 'budget', 'anomaly', 'commitment', 'dataset_meta']) {
     await client.execute(`DELETE FROM ${table}`)
   }
 }
@@ -73,6 +73,47 @@ export async function insertBudgets(
     await client.execute({
       sql: 'INSERT INTO budget (id, name, scope, scope_value, monthly_limit) VALUES (?, ?, ?, ?, ?)',
       args: [b.id, b.name, b.scope, b.scopeValue, b.monthlyLimit],
+    })
+  }
+}
+
+export async function insertCommitments(
+  client: Client,
+  commitments: readonly {
+    id: string
+    type: string
+    category: string
+    scope: string
+    paymentOption: string
+    quantity?: number
+    monthlyCommitment: number
+    hourlyCommitment?: number
+    startDate: string
+    endDate: string
+    region?: string
+    accountId?: string
+  }[],
+): Promise<void> {
+  for (const c of commitments) {
+    await client.execute({
+      sql:
+        'INSERT INTO commitment (id, type, category, scope, payment_option, quantity, ' +
+        'monthly_commitment, hourly_commitment, start_date, end_date, region, account_id) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      args: [
+        c.id,
+        c.type,
+        c.category,
+        c.scope,
+        c.paymentOption,
+        c.quantity ?? null,
+        c.monthlyCommitment,
+        c.hourlyCommitment ?? null,
+        c.startDate,
+        c.endDate,
+        c.region ?? null,
+        c.accountId ?? null,
+      ],
     })
   }
 }

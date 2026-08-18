@@ -18,6 +18,7 @@ import type {
 import {
   ProviderError,
   type ApiBudget,
+  type CommitmentReport,
   type Anomaly,
   type Connection,
   type ConnectionHealth,
@@ -26,6 +27,8 @@ import {
   type ProviderCapabilities,
 } from '@finops/core'
 import { assumeMemberRole, resolveHostCredentials, toProviderError } from './credentials'
+import { queryCommitmentReport } from './commitments'
+import { listCommitments } from './inventory'
 import {
   DIMENSION_BY_COLUMN,
   METRIC_BY_COLUMN,
@@ -71,7 +74,7 @@ export class AwsCostProvider implements CostProvider {
       supportedColumns: new Set(Object.keys(DIMENSION_BY_COLUMN) as DimensionColumn[]),
       supportedMetrics: new Set<CostColumn>(['EffectiveCost', 'BilledCost', 'ListCost']),
       costPerQueryUsd: 0.01,
-      features: { anomalies: true, budgets: true, forecast: true, tagGrouping: true },
+      features: { anomalies: true, budgets: true, forecast: true, tagGrouping: true, commitments: true },
     }
   }
 
@@ -299,6 +302,49 @@ export class AwsCostProvider implements CostProvider {
     }
 
     return rows
+  }
+
+  /**
+   * Commitment coverage, utilization, loss structure, and expiry inventory.
+   *
+   * Coverage and utilization come from Cost Explorer and are billable. The
+   * expiry inventory comes from the Savings Plans, RDS, and EC2 describe APIs,
+   * which are free and need permissions Cost Explorer does not — so it degrades
+   * to a named gap rather than failing the whole report.
+   */
+  async commitments(
+    connection: Connection,
+    range: DateRange,
+    grain: Grain = 'monthly',
+  ): Promise<CommitmentReport> {
+    const credentials = await this.credentialsFor(connection)
+    const region = connection.region ?? process.env['AWS_REGION'] ?? COST_EXPLORER_REGION
+
+    return queryCommitmentReport(
+      range,
+      grain,
+      { budget: this.options.budget, ...(credentials ? { credentials } : {}) },
+      async () => {
+        const { commitments, failures } = await listCommitments({
+          region,
+          ...(credentials ? { credentials } : {}),
+        })
+        if (commitments.length === 0 && failures.length > 0) throw new Error(failures.join('; '))
+        return commitments
+      },
+    )
+  }
+
+  /** The identity to call AWS with for this connection: assumed, or the host's. */
+  private async credentialsFor(connection: Connection) {
+    const context = {
+      region: COST_EXPLORER_REGION,
+      ...(this.options.hubRoleArn ? { hubRoleArn: this.options.hubRoleArn } : {}),
+    }
+
+    return connection.roleArn
+      ? assumeMemberRole(context, connection.roleArn, connection.externalId)
+      : resolveHostCredentials(context)
   }
 
   private async client(connection: Connection): Promise<CostExplorerClient> {

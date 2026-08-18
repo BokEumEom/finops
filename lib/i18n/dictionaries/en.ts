@@ -26,6 +26,7 @@ export const en = {
     allocation: 'Allocation',
     coverage: 'Tag coverage',
     budgets: 'Budgets',
+    commitments: 'Commitments',
     anomalies: 'Anomalies',
     connections: 'Connections',
     appearance: 'Appearance',
@@ -128,6 +129,9 @@ export const en = {
     allocatableFoot: (amount: string) => `${amount} unallocated`,
     savingsRate: 'Effective savings rate',
     savingsRateFoot: (amount: string) => `${amount} below list`,
+    nextExpiry: 'Next commitment expiry',
+    nextExpiryFoot: (count: number, monthly: string) =>
+      `${count} commitment${count === 1 ? '' : 's'} · ${monthly} a month`,
     anomaliesDetected: 'Anomalies detected',
     anomaliesFoot: (amount: string) => `${amount} estimated impact`,
     trendTitle: (metric: string) => `${metric} trend`,
@@ -251,6 +255,69 @@ export const en = {
     overAlready: 'Over budget already',
     forecastOver: (amount: string) => `Forecast ${amount} over`,
     forecastUnder: (amount: string) => `Forecast ${amount} under`,
+  },
+
+  commitments: {
+    title: 'Commitments',
+    description:
+      'Savings Plans and Reserved Instances: what expires when, whether you bought enough, and whether you used what you bought. Coverage and utilization are different questions with opposite remedies, so they are never combined into one score.',
+    navLabel: 'Commitments',
+
+    expiryTitle: 'Expiring soon',
+    expirySub: (days: number) => `Commitments ending within ${days} days, grouped by the day they end.`,
+    expiryNone: 'Nothing expires in the next 30 days.',
+    cliffHeadline: (count: number, date: string) =>
+      `${count} commitment${count === 1 ? '' : 's'} expire together on ${date}`,
+    daysRemaining: (days: number) => `${days} days left`,
+    cliffBody: (monthly: string, impact: string) =>
+      `${monthly} a month of cover ends on one day. Left to lapse, the workloads revert to on-demand pricing and the bill rises by roughly ${impact} a month.`,
+    impactEstimated:
+      'Estimated. Cost Explorer reports savings for the whole portfolio, not per commitment, so this is apportioned by commitment size — it assumes a uniform discount rate.',
+    cliffAction:
+      'Re-price against current usage before renewing. Buying the same shape again is how estates end up committed to a workload they no longer run.',
+
+    coverageTitle: 'Coverage and utilization',
+    coverageSub:
+      'Same percentage axis. Coverage is the share of eligible spend that a commitment paid for; utilization is the share of the commitment that was actually consumed.',
+    coverage: 'Coverage',
+    utilization: 'Utilization',
+    coverageStat: 'Average coverage',
+    coverageFoot: 'of eligible spend',
+    utilizationStat: 'Average utilization',
+    utilizationFoot: 'of commitment consumed',
+
+    lossTitle: 'Loss structure',
+    lossSub:
+      'Two different mistakes, never netted. Money already spent on cover you did not use, against a discount you were eligible for and did not take.',
+    unusedCommitment: 'Unused commitment',
+    unusedFoot: 'paid for, not consumed',
+    uncoveredOnDemand: 'Uncovered on-demand',
+    uncoveredFoot: 'eligible, not covered',
+    savings: 'Realized savings',
+    savingsFoot: 'against on-demand rates',
+    postureOver: 'Over-committed — you are paying for cover you do not use.',
+    postureUnder: 'Under-committed — eligible spend is running at on-demand rates.',
+    postureBalanced: 'Balanced — neither loss dominates.',
+
+    inventoryTitle: 'Commitment inventory',
+    inventorySub: (count: number) => `${count} active commitments.`,
+    colType: 'Type',
+    colScope: 'Covers',
+    colQuantity: 'Qty',
+    colPayment: 'Payment',
+    colMonthly: 'Monthly',
+    colEnds: 'Ends',
+    colRemaining: 'Remaining',
+    stateActive: 'Active',
+    stateExpiring: 'Expiring',
+    stateExpired: 'Expired',
+    stateQueued: 'Queued',
+    paymentNoUpfront: 'No upfront',
+    paymentPartialUpfront: 'Partial upfront',
+    paymentAllUpfront: 'All upfront',
+    paymentUnknown: 'Unknown',
+    empty: 'No commitments found in the connected accounts.',
+    expired: 'expired',
   },
 
   anomalies: {

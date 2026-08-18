@@ -24,6 +24,7 @@ export {
   insertAnomalies,
   insertBudgets,
   insertCharges,
+  insertCommitments,
   insertMeta,
   truncate,
 } from './libsql/ingest'

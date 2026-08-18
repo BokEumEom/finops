@@ -143,6 +143,15 @@ Resources:
                     - budgets:ViewBudget
                   Resource: '*'
 
+                - Sid: CommitmentInventoryRead
+                  Effect: Allow
+                  Action:
+                    # Expiry dates are not in Cost Explorer. Read-only and free.
+                    - savingsplans:DescribeSavingsPlans
+                    - rds:DescribeReservedDBInstances
+                    - ec2:DescribeReservedInstances
+                  Resource: '*'
+
                 - Sid: OrganizationsRead
                   Effect: Allow
                   Action:

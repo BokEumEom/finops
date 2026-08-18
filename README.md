@@ -6,10 +6,11 @@ Open-source, provider-agnostic cloud cost visibility and allocation, built on th
 AWS first — but every screen reads FOCUS rows and nothing else, so adding Azure is
 writing one adapter, not rewriting the dashboard.
 
-> **Status: milestone 2.** AWS is live — Cost Explorer with no stored credential
-> and no database. Runs under Docker, on AWS, or on Vercel. With nothing
-> configured it uses a generated dataset and says so on every screen. See
-> [PLAN.md](PLAN.md).
+> **Status: milestone 4.** AWS is live — Cost Explorer with no stored credential
+> and no database. Eight screens including commitment expiry, coverage, and loss
+> structure. English and Korean. Runs under Docker, on AWS, or on Vercel. With
+> nothing configured it uses a generated dataset and says so on every screen.
+> See [PLAN.md](PLAN.md).
 
 ---
 
@@ -105,7 +106,7 @@ troubleshooting: **[docs/aws-setup.md](docs/aws-setup.md)**.
 app/                  Next.js App Router — dashboard + MCP endpoint
 lib/                  View state, formatting, colour, source resolution
 packages/focus/       FOCUS 1.2 schema and types        ← the only cost vocabulary
-packages/core/        Allocation engine, CostSource + CostProvider contracts
+packages/core/        Allocation, commitments, CostSource + CostProvider contracts
 packages/provider-aws/  Cost Explorer adapter + host-aware credential chain
 packages/registry/    Composition root — the only place that names a provider
 packages/store/       libSQL driver for the seeded dataset
@@ -174,6 +175,7 @@ same core the UI uses — so the tools are provider-agnostic from day one.
 | `finops_explain_change` | Attribute a period-over-period delta |
 | `finops_list_anomalies` | Detected spikes with estimated impact |
 | `finops_list_budgets` | Actuals vs. plan with a run-rate projection |
+| `finops_list_commitments` | Expiry cliffs, coverage, utilization, and loss structure |
 | `finops_list_connections` | Providers configured, and data provenance |
 
 Resources: `focus://schema/1.2`, `finops://connections`.

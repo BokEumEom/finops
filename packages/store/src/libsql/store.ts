@@ -18,6 +18,7 @@ import type {
   TagGroupRow,
 } from '../types'
 import { createStoreClient, num, str } from './client'
+import { queryCommitmentReport } from './commitments'
 import { queryTagCoverage } from './coverage'
 import {
   buildCostQuery,
@@ -184,6 +185,14 @@ export class LibsqlCostStore implements CostStore {
       baseline: num(r['baseline']),
       cause: str(r['cause']),
     }))
+  }
+
+  /**
+   * Derived from the same charge rows everything else reads, so the commitment
+   * screen reconciles with the Overview instead of being a parallel invention.
+   */
+  async commitments(range: DateRange, grain: Grain = 'monthly') {
+    return queryCommitmentReport(this.client, range, grain)
   }
 
   async getMeta(): Promise<DatasetMeta> {

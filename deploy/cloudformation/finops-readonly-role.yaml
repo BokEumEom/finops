@@ -100,6 +100,19 @@ Resources:
                   - organizations:ListTagsForResource
                 Resource: '*'
 
+              - Sid: CommitmentInventoryRead
+                Effect: Allow
+                Action:
+                  # Cost Explorer knows what a commitment SAVED; it does not know
+                  # when one ENDS. Expiry is the single most actionable fact about
+                  # a commitment, and it lives only in these three APIs.
+                  # All read-only, all free — no per-request charge.
+                  - savingsplans:DescribeSavingsPlans
+                  - savingsplans:ListTagsForResource
+                  - rds:DescribeReservedDBInstances
+                  - ec2:DescribeReservedInstances
+                Resource: '*'
+
               - Sid: DataExportsRead
                 Effect: Allow
                 Action:

@@ -76,6 +76,21 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     cause         TEXT NOT NULL
   )`,
 
+  `CREATE TABLE IF NOT EXISTS commitment (
+    id                  TEXT PRIMARY KEY,
+    type                TEXT NOT NULL,
+    category            TEXT NOT NULL,
+    scope               TEXT NOT NULL,
+    payment_option      TEXT NOT NULL,
+    quantity            INTEGER,
+    monthly_commitment  REAL NOT NULL,
+    hourly_commitment   REAL,
+    start_date          TEXT NOT NULL,
+    end_date            TEXT NOT NULL,
+    region              TEXT,
+    account_id          TEXT
+  )`,
+
   `CREATE TABLE IF NOT EXISTS dataset_meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

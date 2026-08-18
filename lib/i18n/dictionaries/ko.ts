@@ -31,6 +31,7 @@ export const ko: Dictionary = {
     allocation: '비용 배분',
     coverage: '태그 커버리지',
     budgets: '예산',
+    commitments: '약정',
     anomalies: '이상 징후',
     connections: '연결',
     appearance: '화면',
@@ -131,6 +132,8 @@ export const ko: Dictionary = {
     allocatableFoot: (amount: string) => `미배분 ${amount}`,
     savingsRate: '실질 할인율',
     savingsRateFoot: (amount: string) => `정가 대비 ${amount} 절감`,
+    nextExpiry: '가장 가까운 약정 만료',
+    nextExpiryFoot: (count: number, monthly: string) => `약정 ${count}건 · 월 ${monthly}`,
     anomaliesDetected: '이상 징후',
     anomaliesFoot: (amount: string) => `추정 영향 ${amount}`,
     trendTitle: (metric: string) => `${metric} 추이`,
@@ -253,6 +256,68 @@ export const ko: Dictionary = {
     overAlready: '이미 예산 초과',
     forecastOver: (amount: string) => `${amount} 초과 전망`,
     forecastUnder: (amount: string) => `${amount} 여유 전망`,
+  },
+
+  commitments: {
+    title: '약정',
+    description:
+      'Savings Plans와 Reserved Instance입니다. 무엇이 언제 만료되는지, 충분히 샀는지, 산 만큼 썼는지를 봅니다. 커버리지와 사용률은 처방이 정반대인 서로 다른 질문이라 하나의 점수로 합치지 않습니다.',
+    navLabel: '약정',
+
+    expiryTitle: '만료 임박',
+    expirySub: (days: number) => `${days}일 이내에 끝나는 약정을 만료일별로 묶었습니다.`,
+    expiryNone: '앞으로 30일 안에 만료되는 약정이 없습니다.',
+    cliffHeadline: (count: number, date: string) => `약정 ${count}건이 ${date}에 동시 만료`,
+    daysRemaining: (days: number) => `${days}일 남음`,
+    cliffBody: (monthly: string, impact: string) =>
+      `월 ${monthly} 규모의 커버리지가 같은 날 끝납니다. 갱신하지 않으면 해당 워크로드가 온디맨드 정가로 돌아가면서 월 약 ${impact}가 늘어납니다.`,
+    impactEstimated:
+      '추정치입니다. Cost Explorer는 약정별이 아니라 포트폴리오 전체 절감액을 보고하므로, 약정 규모로 안분했습니다 — 할인율이 균일하다고 가정한 값입니다.',
+    cliffAction:
+      '갱신 전에 현재 사용량 기준으로 다시 산정하세요. 같은 규모로 재구매하는 것이 더 이상 돌리지도 않는 워크로드에 약정이 묶이는 경로입니다.',
+
+    coverageTitle: '커버리지 · 사용률',
+    coverageSub:
+      '동일한 백분율 축입니다. 커버리지는 약정 적용이 가능한 지출 중 실제로 적용된 비율, 사용률은 구매한 약정 중 실제로 소진한 비율입니다.',
+    coverage: '커버리지',
+    utilization: '사용률',
+    coverageStat: '평균 커버리지',
+    coverageFoot: '적용 가능 지출 대비',
+    utilizationStat: '평균 사용률',
+    utilizationFoot: '약정 소진 비율',
+
+    lossTitle: '손실 구조',
+    lossSub:
+      '성격이 다른 두 가지 실수이며, 상계하지 않습니다. 쓰지도 않은 커버리지에 이미 지불한 돈과, 받을 수 있었는데 받지 못한 할인입니다.',
+    unusedCommitment: '미사용 약정',
+    unusedFoot: '지불했으나 소진 못 함',
+    uncoveredOnDemand: '미커버 온디맨드',
+    uncoveredFoot: '적용 가능했으나 미적용',
+    savings: '실현 절감액',
+    savingsFoot: '온디맨드 정가 대비',
+    postureOver: '과다 약정 — 쓰지 않는 커버리지에 돈을 내고 있습니다.',
+    postureUnder: '과소 약정 — 적용 가능한 지출이 온디맨드 정가로 나가고 있습니다.',
+    postureBalanced: '균형 — 어느 쪽 손실도 두드러지지 않습니다.',
+
+    inventoryTitle: '보유 약정',
+    inventorySub: (count: number) => `활성 약정 ${count}건.`,
+    colType: '구분',
+    colScope: '대상',
+    colQuantity: '수량',
+    colPayment: '결제',
+    colMonthly: '월 환산',
+    colEnds: '만료일',
+    colRemaining: '잔여',
+    stateActive: '활성',
+    stateExpiring: '만료 임박',
+    stateExpired: '만료됨',
+    stateQueued: '대기',
+    paymentNoUpfront: '선결제 없음',
+    paymentPartialUpfront: '부분 선결제',
+    paymentAllUpfront: '전액 선결제',
+    paymentUnknown: '알 수 없음',
+    empty: '연결된 계정에서 약정을 찾지 못했습니다.',
+    expired: '만료',
   },
 
   anomalies: {
