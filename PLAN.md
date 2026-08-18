@@ -5,7 +5,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Draft — accepting feedback |
+| **Status** | M0 complete · M1 complete (seeded screens shipped) · M2 next |
 | **Owner** | @bokeum |
 | **License (proposed)** | Apache-2.0 |
 | **Last updated** | 2026-08-18 |
@@ -327,7 +327,7 @@ them — evaluated in M4, since it is a Python process and does not run on Verce
 
 Estimates assume one to two part-time contributors.
 
-### M0 — Foundation (3–4 days)
+### M0 — Foundation ✅ complete
 
 | # | Task | Acceptance criteria |
 | --- | --- | --- |
@@ -339,10 +339,31 @@ Estimates assume one to two part-time contributors.
 | M0.6 | ADR-0001 FOCUS canonical · 0002 two-plane · 0003 EffectiveCost default · 0004 SQLite→libSQL | Four ADRs merged in `docs/adr/` |
 | M0.7 | Replace template README | States what it is, quickstart, screenshot placeholder |
 
-### M1 — Screens on seed data (2 weeks) — *first reviewable deliverable*
+### M1 — Screens on seed data ✅ complete — *first reviewable deliverable*
 
 No AWS account, no credentials, no network calls. The point is to look at it and
 decide whether the product is right.
+
+**Shipped:** all seven views render from a deterministic 111,162-row synthetic FOCUS
+dataset; the MCP endpoint serves eight provider-agnostic tools over Streamable HTTP;
+14 tests pass, including the allocation conservation property and — after the lint
+rule was found to be silently passing everything — a guard asserting the architectural
+boundary actually rejects a provider import from the UI layer.
+
+**Deviations from the plan as written, and why:**
+
+- `packages/provider-conformance` is deferred to M2. Writing a conformance suite before
+  there is a single adapter to run it against produces a suite shaped by imagination
+  rather than by a real provider's edges.
+- `packages/ui` was not split out. The chart primitives live in `components/chart`;
+  extracting a package before a second consumer exists would be structure without a
+  reason.
+- ESLint runs without `eslint-config-next`, which pulls in an `eslint-plugin-react`
+  build that crashes on ESLint 10. Next's own build still runs the React and hooks
+  checks. TypeScript is pinned to 6.x because `typescript-eslint` does not yet support
+  the TS 7 Go compiler, and the boundary rule matters more than the faster typechecker.
+- Coverage gating in CI is not yet wired (M0.4 ships the workflow in M2 alongside the
+  first provider); tests exist and pass locally via `bun run check`.
 
 | # | Task | Acceptance criteria |
 | --- | --- | --- |

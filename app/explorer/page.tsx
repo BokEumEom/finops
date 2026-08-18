@@ -40,6 +40,12 @@ export default async function ExplorerPage({
     store.totalCost(range, metric),
   ])
 
+  // A monthly view whose range does not start on the 1st has partial buckets at
+  // both ends, and a short final bar reads as a spending drop rather than as a
+  // month that has not finished. Say so instead of letting the chart imply it.
+  const hasPartialBuckets = grain === 'monthly' && !range.start.endsWith('-01')
+  const bucketLabel = grain === 'monthly' ? 'Monthly average' : 'Daily average'
+
   const ranking = rank(result.rows, groupBy)
   const colorFor = buildColorScale(ranking.map((r) => r.key))
   const series = orderSeries(ranking, colorFor)
@@ -68,7 +74,10 @@ export default async function ExplorerPage({
 
       <Card
         title={`${COST_METRICS[metric].label} by ${COLUMN_LABELS[groupBy].toLowerCase()}`}
-        subtitle={`${range.start} to ${range.end} · top ${MAX_SERIES} shown, remainder grouped as Other.`}
+        subtitle={
+          `${range.start} to ${range.end} · top ${MAX_SERIES} shown, remainder grouped as Other.` +
+          (hasPartialBuckets ? ' The first and last buckets are partial months.' : '')
+        }
       >
         <StackedColumns data={data} series={series} currency={currency} grain={grain} />
         <Legend series={series} />
@@ -98,7 +107,7 @@ export default async function ExplorerPage({
                     Share
                   </th>
                   <th scope="col" style={{ textAlign: 'right' }}>
-                    Daily average
+                    {bucketLabel}
                   </th>
                 </tr>
               </thead>
