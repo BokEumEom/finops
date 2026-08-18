@@ -39,13 +39,20 @@ for this design, and each one contradicts how a naive cost dashboard gets built:
 | Finding | What it changes here |
 | --- | --- |
 | **Net Amortized cost — not Unblended — is the correct allocation basis.** Unblended misattributes every RI/SP-covered instance; Net Amortized spreads commitment discounts onto the services that benefited and includes EDP discounts. | FOCUS `EffectiveCost` is our **default metric**, with `BilledCost` available as an explicit toggle. Getting this wrong makes every allocation number wrong. |
-| **Unit economics beat absolute cost targets.** Cost per order, cost per request, and cloud spend ÷ revenue motivate engineers; "cut 10%" does not. | A unit-economics surface is a first-class milestone (M5), not a nice-to-have. It needs a business-metric input, so it gets its own design. |
-| **Org hierarchy belongs in a CMDB, not in resource tags.** They tag Service/Role/Zone and join to organizational data separately, because tags drift and orgs reorganize. | Allocation resolves through a **mapping layer** (tag → entity → org unit) that is versioned and effective-dated, rather than grouping directly by raw tag value. |
+| **Unit economics beat absolute cost targets.** Cost per order, cost per request, and cloud spend ÷ revenue motivate engineers; "cut 10%" does not. | **Not built.** Scoped as M5. It needs a business-metric input, so it gets its own design. |
+| **Org hierarchy belongs in a CMDB, not in resource tags.** They tag Service/Role/Zone and join to organizational data separately, because tags drift and orgs reorganize. | **Not built.** Allocation currently groups on the raw tag value — the exact failure mode described. Scoped as M7 (§6.6). |
 | **CUR lags ~3 days; they built ~10-minute anomaly detection by polling APIs directly.** | Independent confirmation of the two-plane design: a live API plane is not a convenience, it is the only way anomaly detection is useful. |
 
 Also adopted: their bar of **90%+ tagging compliance enforced by automated validation**
-becomes our tag-coverage target, and their framing — *make cost visible to engineers
+is the Coverage screen's target, and their framing — *make cost visible to engineers
 the way an electricity meter changes household behaviour* — is the product's north star.
+
+**Scorecard, so this section is not mistaken for a description of the software.**
+Two of the four findings are implemented (effective cost as the default metric;
+the live plane, which exists because the export lags three days). Two are not
+(unit economics; the mapping layer). Their commitment-benefit redistribution
+across teams — "Woowa Custom cost" — is also unbuilt and is a different mechanism
+from the shared-cost strategies that ship today.
 
 ## 3. Goals
 
@@ -227,22 +234,35 @@ period boundaries, empty-result shape, and error taxonomy.
 The UI states which metric is active on every view. Blended cost is not offered — it
 is an artifact of consolidated billing and misleads in every allocation context.
 
-### 6.6 Allocation and the mapping layer
+### 6.6 Allocation
 
-Grouping directly by raw tag value breaks the moment a team renames itself. Instead:
+**Built today:**
+
+- **Unallocated cost is always visible.** Never silently distributed. The gap between
+  allocated and billed totals *is* the tag-coverage metric.
+- **Shared-cost strategies:** proportional, even, or leave-unallocated. A property
+  test asserts allocated total equals source total to the cent under every strategy.
+- Grouping is by raw tag value (`team`, `service`, `env`).
+
+**Designed but NOT built — the mapping layer.** Earlier drafts of this section
+described the following as if it existed. It does not; `allocate()` groups
+directly on the tag value:
 
 ```text
 FOCUS row ──(tag rules, account rules, resource-id patterns)──▶ Entity
 Entity ──(versioned org mapping, effective-dated)──▶ Team ──▶ Department
 ```
 
-- **Mapping rules are data, not code** — editable, versioned, and effective-dated, so
-  historical reports stay stable across reorgs.
-- **Unallocated cost is always visible.** Never silently distributed. The gap between
-  allocated and billed totals *is* the tag-coverage metric.
-- **Shared-cost strategies:** proportional, even, fixed-ratio, or leave-unallocated.
-  A property test asserts allocated total equals source total to the cent under every
-  strategy.
+The motivation is real and comes from practitioners: grouping on a raw tag value
+breaks the moment a team renames itself, and organizations reorganize far more
+often than they retag. Woowa Brothers keep organizational structure in a CMDB
+joined to Service/Role/Zone tags precisely so that a reorg does not rewrite
+history. Until that layer exists, a rename silently changes every historical
+report in this dashboard, and nothing warns you.
+
+Tracked as **M7**, with the honest note that shared-cost *strategies* (splitting
+untagged cost) are a different thing from commitment-benefit *redistribution*
+across teams — the latter is also unbuilt.
 
 ### 6.7 Credentials on Vercel — OIDC federation
 
@@ -466,6 +486,17 @@ The differentiator, and the reason this is a FinOps tool rather than a cost view
 - Cross-provider unified views: one currency, one taxonomy, one allocation model.
 - **Gate:** passes the conformance suite with *zero* UI changes. If the UI needs edits,
   the abstraction is wrong and we fix `core` rather than special-case Azure.
+
+### M7 — Allocation mapping layer (1.5 weeks)
+
+Closes the gap named in §6.6 and §2.
+
+- Tag/account/resource-id rules resolving a charge to an **entity**, stored as data.
+- Effective-dated entity → team → department mapping, so a reorg does not rewrite
+  history and last quarter's report still reconciles to last quarter's org chart.
+- Commitment-benefit redistribution across teams, proportional to usage — distinct
+  from the untagged-cost strategies that ship today.
+- Import path for an existing CMDB, since nobody wants to re-enter their org chart.
 
 ## 8. Testing Strategy
 

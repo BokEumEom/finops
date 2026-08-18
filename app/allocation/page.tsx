@@ -48,7 +48,7 @@ export default async function AllocationPage({
     <>
       <PageHead
         title="Allocation"
-        description="Showback by the organization's own vocabulary. Untagged cost is shown, never quietly spread — the gap is the tagging backlog, and hiding it removes the only reason anyone would close it."
+        description="Showback grouped directly on the tag value. Untagged cost is shown, never quietly spread — the gap is the tagging backlog, and hiding it removes the only reason anyone would close it."
       />
 
       <FilterBar
@@ -101,6 +101,23 @@ export default async function AllocationPage({
           strategy, attributed plus unallocated always equals{' '}
           {formatCurrency(result.total, currency)} — the numbers reconcile to the invoice by
           construction.
+        </p>
+      </div>
+
+      {/* Naming a known limitation on the screen it affects, rather than only in
+          a plan document nobody reads before trusting a number. */}
+      <div
+        className="notice"
+        style={{ marginBottom: 16, borderLeftColor: 'var(--warning)' }}
+      >
+        <span aria-hidden style={{ lineHeight: 1.4 }}>
+          ◆
+        </span>
+        <p style={{ margin: 0 }}>
+          <strong>Grouping is on the raw {tagKey} tag.</strong> If a {tagKey} is renamed,
+          historical figures here move with it — a reorg silently rewrites the past. Keeping
+          organizational structure in a separate, effective-dated mapping is what fixes that,
+          and it is not built yet (M7).
         </p>
       </div>
 
