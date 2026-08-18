@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # The AWS SDK ships many packages on the same cadence; separate PRs for
+      # each is noise nobody reviews carefully.
+      aws-sdk:
+        patterns: ['@aws-sdk/*']
+      next:
+        patterns: ['next', 'react', 'react-dom', '@types/react*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

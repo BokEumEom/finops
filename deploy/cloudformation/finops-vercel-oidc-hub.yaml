@@ -1,0 +1,179 @@
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: >-
+  Lets a Vercel deployment read AWS cost data with no stored credential.
+  Registers Vercel as an OIDC identity provider and creates the role its
+  per-invocation token may exchange itself for.
+
+  Deploy this ONCE, in whichever account the dashboard reads from first.
+  For a single-account setup that is all you need. For an organization, also
+  deploy finops-readonly-role.yaml into each member account and set
+  GrantCrossAccountAssume to true here.
+
+Parameters:
+  VercelTeamSlug:
+    Type: String
+    Description: >-
+      Your Vercel team slug, from the dashboard URL (vercel.com/<slug>). Used to
+      scope the issuer so only your team's tokens are accepted.
+    AllowedPattern: '^[a-z0-9][a-z0-9-]*$'
+
+  VercelProjectName:
+    Type: String
+    Description: >-
+      The Vercel project name. Combined with the environment below this pins the
+      `sub` claim, so one project cannot assume another project's role.
+    AllowedPattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]*$'
+
+  VercelEnvironment:
+    Type: String
+    Default: production
+    AllowedValues: [production, preview, development]
+    Description: >-
+      Which deployment environment may assume this role. Keep preview
+      deployments out of production billing data unless you mean to let them in.
+
+  GrantCrossAccountAssume:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: >-
+      Multi-account only. Adds sts:AssumeRole so this hub role can chain into the
+      FinOpsDashboardReadOnly role in member accounts. Leave false for a single
+      account, where this role reads directly.
+
+  MemberRoleName:
+    Type: String
+    Default: FinOpsDashboardReadOnly
+    Description: Name of the member-account role, when cross-account is enabled.
+
+  OidcThumbprint:
+    Type: String
+    Default: 6938fd4d98bab03faadb97b34396831e3780aea1
+    Description: >-
+      Certificate thumbprint. AWS no longer verifies this for providers served
+      from a publicly trusted CA, which includes oidc.vercel.com, but the
+      property must still be present. The default is the widely-used Starfield
+      root and does not need changing.
+
+Conditions:
+  CrossAccount: !Equals [!Ref GrantCrossAccountAssume, 'true']
+  SingleAccount: !Equals [!Ref GrantCrossAccountAssume, 'false']
+
+Resources:
+  VercelOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: !Sub 'https://oidc.vercel.com/${VercelTeamSlug}'
+      ClientIdList:
+        - !Sub 'https://vercel.com/${VercelTeamSlug}'
+      ThumbprintList:
+        - !Ref OidcThumbprint
+
+  FinOpsHubRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: FinOpsDashboardHub
+      Description: >-
+        Assumed by the FinOps Dashboard's Vercel deployment via OIDC federation.
+        Holds no credential; sessions are minted per request and expire in an hour.
+      MaxSessionDuration: 3600
+      # Written as a !Sub'd JSON string, not as YAML.
+      #
+      # The condition keys embed the team slug ("oidc.vercel.com/<slug>:sub"),
+      # and CloudFormation does not evaluate intrinsic functions in map keys —
+      # a YAML form with !Sub on the key parses locally and then fails at deploy
+      # time. Substituting the whole document sidesteps that entirely.
+      #
+      # BOTH conditions are load-bearing. A trust policy that checks the issuer
+      # but not `sub` lets ANY project on this issuer — not just yours — assume
+      # the role, and it fails open: everything works, so nothing tells you.
+      AssumeRolePolicyDocument: !Sub |
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": { "Federated": "${VercelOidcProvider}" },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringEquals": {
+                  "oidc.vercel.com/${VercelTeamSlug}:aud": "https://vercel.com/${VercelTeamSlug}",
+                  "oidc.vercel.com/${VercelTeamSlug}:sub": "owner:${VercelTeamSlug}:project:${VercelProjectName}:environment:${VercelEnvironment}"
+                }
+              }
+            }
+          ]
+        }
+
+      Policies:
+        # Single-account: this role reads cost data directly.
+        - !If
+          - SingleAccount
+          - PolicyName: FinOpsCostRead
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Sid: CostExplorerRead
+                  Effect: Allow
+                  Action:
+                    - ce:GetCostAndUsage
+                    - ce:GetCostAndUsageWithResources
+                    - ce:GetCostForecast
+                    - ce:GetDimensionValues
+                    - ce:GetTags
+                    - ce:GetCostCategories
+                    - ce:GetAnomalies
+                    - ce:GetAnomalyMonitors
+                    - ce:GetAnomalySubscriptions
+                    - ce:GetSavingsPlansUtilization
+                    - ce:GetSavingsPlansCoverage
+                    - ce:GetReservationUtilization
+                    - ce:GetReservationCoverage
+                    - ce:ListCostCategoryDefinitions
+                  Resource: '*'
+
+                - Sid: BudgetsRead
+                  Effect: Allow
+                  Action:
+                    # ViewBudget is the IAM action that authorizes the DescribeBudgets
+                    # API. "budgets:DescribeBudgets" looks right and does not exist —
+                    # cfn-lint caught it; the read-only verb check could not, having
+                    # no catalogue of real action names.
+                    - budgets:ViewBudget
+                  Resource: '*'
+
+                - Sid: OrganizationsRead
+                  Effect: Allow
+                  Action:
+                    - organizations:ListAccounts
+                    - organizations:DescribeOrganization
+                  Resource: '*'
+          - !Ref AWS::NoValue
+
+        # Multi-account: this role only hops; the member roles hold the reads.
+        - !If
+          - CrossAccount
+          - PolicyName: FinOpsAssumeMemberRoles
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Sid: AssumeMemberReadOnlyRoles
+                  Effect: Allow
+                  Action: sts:AssumeRole
+                  # Scoped to the one role name, so this cannot become a
+                  # general-purpose key to the organization.
+                  Resource: !Sub 'arn:${AWS::Partition}:iam::*:role/${MemberRoleName}'
+          - !Ref AWS::NoValue
+
+Outputs:
+  HubRoleArn:
+    Description: Set this as FINOPS_AWS_HUB_ROLE_ARN in the Vercel project.
+    Value: !GetAtt FinOpsHubRole.Arn
+
+  NextStep:
+    Description: What to do with the output above.
+    Value: !If
+      - SingleAccount
+      - 'Single account: set FINOPS_AWS_HUB_ROLE_ARN in Vercel. Leave FINOPS_AWS_ACCOUNTS unset.'
+      - 'Multi-account: deploy finops-readonly-role.yaml into each member account with this ARN as HubRoleArn, then set FINOPS_AWS_ACCOUNTS.'

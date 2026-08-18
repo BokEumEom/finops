@@ -85,8 +85,11 @@ Resources:
               - Sid: BudgetsRead
                 Effect: Allow
                 Action:
+                  # ViewBudget is the IAM action that authorizes the DescribeBudgets
+                  # API. "budgets:DescribeBudgets" looks right and does not exist —
+                  # cfn-lint caught it; the read-only verb check could not, having
+                  # no catalogue of real action names.
                   - budgets:ViewBudget
-                  - budgets:DescribeBudgets
                 Resource: '*'
 
               - Sid: OrganizationsRead

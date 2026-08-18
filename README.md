@@ -60,21 +60,26 @@ bun run seed:force # regenerate the dataset unconditionally
 
 ### Connecting AWS
 
-```bash
-# 1. Create the read-only role in each account you want to read
-aws cloudformation deploy \
-  --template-file deploy/cloudformation/finops-readonly-role.yaml \
-  --stack-name finops-readonly --capabilities CAPABILITY_NAMED_IAM \
-  --parameter-overrides HubRoleArn=<hub-role-arn> ExternalId=<32-random-chars>
+Locally, if the `aws` CLI already works, this is one variable:
 
-# 2. Point the deployment at them
-FINOPS_AWS_HUB_ROLE_ARN=arn:aws:iam::111111111111:role/FinOpsDashboardHub
-FINOPS_AWS_ACCOUNTS='[{"id":"1","name":"prod","roleArn":"...","externalId":"..."}]'
+```bash
+FINOPS_AWS_ENABLED=true bun run dev
 ```
 
-A `roleArn` with no `externalId` is **rejected at startup**. A cross-account role
-without one can be assumed by any principal the trust policy's issuer recognises,
-and that failure is silent — everything appears to work.
+For Vercel, create the identity provider and hub role once — no credential is
+stored anywhere:
+
+```bash
+aws cloudformation deploy \
+  --template-file deploy/cloudformation/finops-vercel-oidc-hub.yaml \
+  --stack-name finops-vercel-hub --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides VercelTeamSlug=<slug> VercelProjectName=finops-dashboard
+```
+
+then set `FINOPS_AWS_HUB_ROLE_ARN` to the ARN it outputs.
+
+Full walkthrough, multi-account setup, cost expectations, and troubleshooting:
+**[docs/aws-setup.md](docs/aws-setup.md)**.
 
 ## Architecture
 

@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, lint, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - run: bun install --frozen-lockfile
+
+      # Typecheck, ESLint (including the architectural boundary policy),
+      # the read-only IAM assertion, and the test suite.
+      - run: bun run check
+
+      # Seed mode must keep working with zero configuration: it is the
+      # contributor and demo path, and nothing else exercises it.
+      - run: bun run build
+
+  iam:
+    name: IAM templates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install cfn-lint
+
+      # cfn-lint validates against AWS's real action catalogue, which the
+      # repo's own verb check cannot: "budgets:DescribeBudgets" reads as a
+      # legitimate Describe* action and does not exist. That mistake shipped
+      # once and was caught here.
+      - run: cfn-lint deploy/cloudformation/*.yaml
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9'
+      - name: Validate Terraform module
+        working-directory: deploy/terraform
+        run: |
+          terraform init -backend=false
+          terraform validate
+          terraform fmt -check
+
+  security:
+    name: CodeQL
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+      - uses: github/codeql-action/analyze@v3

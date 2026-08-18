@@ -99,9 +99,11 @@ data "aws_iam_policy_document" "cost_read" {
   }
 
   statement {
-    sid       = "BudgetsRead"
-    effect    = "Allow"
-    actions   = ["budgets:ViewBudget", "budgets:DescribeBudgets"]
+    sid    = "BudgetsRead"
+    effect = "Allow"
+    # ViewBudget is the IAM action authorizing the DescribeBudgets API;
+    # "budgets:DescribeBudgets" is an API name, not an IAM action.
+    actions   = ["budgets:ViewBudget"]
     resources = ["*"]
   }
 
