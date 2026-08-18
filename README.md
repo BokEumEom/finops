@@ -6,8 +6,9 @@ Open-source, provider-agnostic cloud cost visibility and allocation, built on th
 AWS first — but every screen reads FOCUS rows and nothing else, so adding Azure is
 writing one adapter, not rewriting the dashboard.
 
-> **Status: milestone 1.** The dashboard runs on a generated dataset. No cloud
-> provider is connected yet — that lands in M2. See [PLAN.md](PLAN.md).
+> **Status: milestone 2.** AWS is live — Cost Explorer through OIDC federation,
+> with no stored credential and no database. With nothing configured it runs on a
+> generated dataset and says so on every screen. See [PLAN.md](PLAN.md).
 
 ---
 
@@ -53,17 +54,38 @@ charge records spanning 13 months — four accounts, twenty-two services, realis
 weekly seasonality, deliberate cost anomalies, and imperfect tag coverage.
 
 ```bash
-bun run check      # typecheck + lint + tests
-bun run seed       # regenerate the dataset on its own
+bun run check      # typecheck + lint + read-only IAM assertion + tests
+bun run seed:force # regenerate the dataset unconditionally
 ```
+
+### Connecting AWS
+
+```bash
+# 1. Create the read-only role in each account you want to read
+aws cloudformation deploy \
+  --template-file deploy/cloudformation/finops-readonly-role.yaml \
+  --stack-name finops-readonly --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides HubRoleArn=<hub-role-arn> ExternalId=<32-random-chars>
+
+# 2. Point the deployment at them
+FINOPS_AWS_HUB_ROLE_ARN=arn:aws:iam::111111111111:role/FinOpsDashboardHub
+FINOPS_AWS_ACCOUNTS='[{"id":"1","name":"prod","roleArn":"...","externalId":"..."}]'
+```
+
+A `roleArn` with no `externalId` is **rejected at startup**. A cross-account role
+without one can be assumed by any principal the trust policy's issuer recognises,
+and that failure is silent — everything appears to work.
 
 ## Architecture
 
 ```
 app/                  Next.js App Router — dashboard + MCP endpoint
-packages/focus/       FOCUS 1.2 schema, types, validators   ← the only cost vocabulary
-packages/core/        Allocation engine — provider-blind
-packages/store/       CostStore interface + libSQL driver
+lib/                  View state, formatting, colour, source resolution
+packages/focus/       FOCUS 1.2 schema and types        ← the only cost vocabulary
+packages/core/        Allocation engine, CostSource + CostProvider contracts
+packages/provider-aws/  Cost Explorer adapter + OIDC credential chain
+packages/registry/    Composition root — the only place that names a provider
+packages/store/       libSQL driver for the seeded dataset
 packages/seed/        Synthetic dataset generator
 ```
 
@@ -139,15 +161,24 @@ authoritative.
 
 ## Security posture
 
-No cloud credential is ever stored. When AWS lands in M2, this deployment's Vercel
-OIDC token is exchanged for short-lived STS credentials via
-`sts:AssumeRoleWithWebIdentity`, then chained into member accounts with a
-per-installation `ExternalId`.
+No cloud credential is ever stored. This deployment's Vercel OIDC token is
+exchanged for short-lived STS credentials via `sts:AssumeRoleWithWebIdentity`,
+then chained into member accounts with a per-installation `ExternalId`. There is
+no `AWS_ACCESS_KEY_ID` environment variable, and a test asserts one is never read.
 
 The published IAM policy contains only `Get*`, `List*`, `Describe*` and `View*`
-actions, and CI fails the build if that stops being true. This tool surfaces
-recommendations; it never modifies a cloud resource, never buys a commitment, and
-never asks for a permission that would let it.
+actions, and `bun run check:iam` fails the build if that stops being true. This
+tool surfaces recommendations; it never modifies a cloud resource, never buys a
+commitment, and never asks for a permission that would let it.
+
+That constraint has teeth: it is the reason Athena is not the query engine for
+the bulk plane, despite being the otherwise-obvious choice — Athena writes query
+results to S3 and so needs `s3:PutObject`. See
+[ADR-0005](docs/adr/0005-bulk-plane-query-engine.md).
+
+**Cost Explorer bills $0.01 per paginated request**, so results are cached for
+three hours and a per-instance ceiling stops a wide query paging indefinitely.
+The Connections page shows what has been spent.
 
 ## Accessibility
 
