@@ -531,7 +531,8 @@ export default async function CommitmentsPage({
                         </td>
                         <td className="num">{fmt.currency(rec.monthlyOnDemandCost)}</td>
                         <td className="num">{fmt.currency(rec.monthlyCommitmentCost)}</td>
-                        <td className="num" style={{ fontWeight: 600, color: 'var(--good)' }}>
+                        {/* `--delta-good` is the text-legible green. See app/changes/page.tsx. */}
+                        <td className="num" style={{ fontWeight: 600, color: 'var(--delta-good)' }}>
                           {fmt.currency(rec.monthlySavings)}
                         </td>
                         <td className="num">{fmt.percent(rec.savingsRate, 0)}</td>

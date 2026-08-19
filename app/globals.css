@@ -19,7 +19,18 @@
 
   --ink: #0b0b0b;
   --ink-2: #52514e;
-  --ink-muted: #898781;
+  /*
+   * Darkened from #898781, which measured 3.50:1 against `--surface` — below the
+   * 4.5:1 floor for body text. The same value passes in dark mode (4.85:1), so
+   * the failure was light-mode only and the dark block below keeps the original.
+   *
+   * This token is not decoration. It carries the coverage caveats, the
+   * "this would double-count" notice, and every table header — text whose whole
+   * job is to stop someone misreading the number beside it. #6f6d68 measures
+   * 5.03:1 on `--surface` and 4.90:1 on `--plane`, and still leaves three
+   * separable steps of hierarchy below `--ink-2` at 7.73:1.
+   */
+  --ink-muted: #6f6d68;
 
   --grid: #e1e0d9;
   --axis: #c3c2b7;
@@ -160,7 +171,9 @@ button {
 .shell {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
-  min-height: 100vh;
+  /* `dvh`, so a collapsing browser toolbar resizes the shell instead of
+     leaving it overflowing by the toolbar's height. */
+  min-height: 100dvh;
 }
 
 .sidebar {
@@ -169,7 +182,7 @@ button {
   padding: 20px 12px;
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: 100dvh;
   overflow-y: auto;
 }
 
@@ -256,6 +269,22 @@ button {
   margin: 5px 0 0;
   max-width: 62ch;
   font-size: 13.5px;
+}
+
+/*
+ * Secondary prose inside a card.
+ *
+ * Nine elements carried this class and nothing defined it, so every one of them
+ * rendered at full `--ink` — the "Cost Optimization Hub is not enrolled" notice
+ * and the unit-economics setup steps had exactly the weight of the numbers they
+ * sit beside. A class name that promises de-emphasis and delivers none is worse
+ * than no class, because the markup reads as though the decision was made.
+ *
+ * `--ink-2` rather than `--ink-muted`: these are instructions someone has to
+ * follow, not labels they scan past.
+ */
+.muted {
+  color: var(--ink-2);
 }
 
 /* ---------- Cards ---------- */
@@ -511,6 +540,33 @@ table.data .name {
   outline: 2px solid var(--series-1);
   outline-offset: 3px;
   border-radius: 3px;
+}
+
+/*
+ * The same ring on everything else that takes focus.
+ *
+ * Only the `<select>` had one. The chips, the segmented toggles, the theme and
+ * locale switches and every sidebar link fell back to the UA default, which on
+ * `--surface` in dark mode is a thin ring the same family of gray as the border
+ * it sits on. Keyboard users could tab through the entire filter row without
+ * being able to say where they were.
+ */
+.nav-link:focus-visible,
+.chip:focus-visible,
+.disclosure summary:focus-visible {
+  outline: 2px solid var(--series-1);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/*
+ * `.segmented` sets `overflow: hidden` to clip its children to the group's
+ * rounded corners, which also clips an outset ring on the first and last button.
+ * A negative offset draws it inside the button instead, where nothing crops it.
+ */
+.segmented button:focus-visible {
+  outline: 2px solid var(--series-1);
+  outline-offset: -2px;
 }
 
 .control-label {

@@ -278,7 +278,11 @@ function ChangeTable({
                     className="num"
                     style={{
                       fontWeight: 600,
-                      color: row.change >= 0 ? 'var(--critical)' : 'var(--good)',
+                      // `--delta-good`, not `--good`: this is a signed amount
+                      // read as text, and the two tokens exist to keep that
+                      // apart from a fill. `--good` measures 3.27:1 on the light
+                      // surface. Identical in dark mode, where both are #0ca30c.
+                      color: row.change >= 0 ? 'var(--critical)' : 'var(--delta-good)',
                     }}
                   >
                     {row.change >= 0 ? '+' : ''}
