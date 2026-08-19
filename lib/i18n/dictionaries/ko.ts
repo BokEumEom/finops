@@ -527,6 +527,31 @@ export const ko: Dictionary = {
       '선택한 기간에 해당하는 지표 데이터가 없습니다. 기간을 넓히거나 파일의 날짜를 확인하세요.',
   },
 
+  digest: {
+    title: (period: string) => `FinOps 다이제스트 — ${period}`,
+    partialPeriod: (period: string) =>
+      `${period}은 아직 끝나지 않았습니다. 수치는 부분값이며 비교 대상과 같은 조건이 아닙니다.`,
+    spend: (metric: string, amount: string) => `${metric} ${amount}`,
+    versus: (change: string, period: string, absolute: string) =>
+      `${period} 대비 ${change} (${absolute})`,
+    noComparison: '비교할 직전 기간이 없습니다',
+    unitLine: (unit: string, amount: string) => `${unit} 1건당 비용 ${amount}`,
+    up: '증가',
+    down: '감소',
+    moverLine: (name: string, amount: string, share: string) =>
+      `${name} ${amount} (변동의 ${share})`,
+    anomalies: (count: number) => `이상 징후 (${count}건)`,
+    anomalyLine: (date: string, service: string, account: string, impact: string, cause: string) =>
+      `${date} ${service} / ${account} ${impact} — ${cause}`,
+    budgets: (count: number) => `예산 초과 또는 초과 예상 (${count}건)`,
+    budgetLine: (name: string, actual: string, limit: string, state: string) =>
+      `${name} ${limit} 중 ${actual} — ${state}`,
+    budgetOver: '초과',
+    budgetForecast: '초과 예상',
+    quiet: '이번 기간에 조치가 필요한 항목은 없습니다.',
+    more: (count: number) => `외 ${count}건`,
+  },
+
   notices: {
     seedTitle: '합성 데이터입니다.',
     seedBody: (start: string, end: string, rows: string) =>

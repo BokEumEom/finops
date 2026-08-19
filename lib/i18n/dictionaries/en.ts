@@ -528,6 +528,31 @@ export const en = {
       'The metrics file covers no day in the selected range. Widen the range, or check the dates in the file.',
   },
 
+  digest: {
+    title: (period: string) => `FinOps digest — ${period}`,
+    partialPeriod: (period: string) =>
+      `${period} has not finished. Figures are partial and the comparison is not like-for-like.`,
+    spend: (metric: string, amount: string) => `${metric} ${amount}`,
+    versus: (change: string, period: string, absolute: string) =>
+      `${change} vs ${period} (${absolute})`,
+    noComparison: 'no comparable previous period',
+    unitLine: (unit: string, amount: string) => `Cost per ${unit} ${amount}`,
+    up: 'Up',
+    down: 'Down',
+    moverLine: (name: string, amount: string, share: string) =>
+      `${name} ${amount} (${share} of the movement)`,
+    anomalies: (count: number) => `Anomalies (${count})`,
+    anomalyLine: (date: string, service: string, account: string, impact: string, cause: string) =>
+      `${date} ${service} / ${account} ${impact} — ${cause}`,
+    budgets: (count: number) => `Budgets over or forecast over (${count})`,
+    budgetLine: (name: string, actual: string, limit: string, state: string) =>
+      `${name} ${actual} of ${limit} — ${state}`,
+    budgetOver: 'over',
+    budgetForecast: 'forecast over',
+    quiet: 'Nothing needs attention this period.',
+    more: (count: number) => `and ${count} more`,
+  },
+
   notices: {
     seedTitle: 'Synthetic data.',
     seedBody: (start: string, end: string, rows: string) =>

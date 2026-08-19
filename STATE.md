@@ -15,10 +15,10 @@ closes, a decision changes, or a known gap opens or closes.
 
 | | |
 | --- | --- |
-| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · M4 commitments — rate-optimization half only (§3) · M5 unit economics — minus elasticity (§3) · **M7 allocation mapping — tag rules only** (§3) |
-| **Next up** | M9 delivery, or M8 workload optimization — see §7 |
+| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · M4 commitments — rate-optimization half only (§3) · M5 unit economics — minus elasticity (§3) · M7 allocation mapping — tag rules only (§3) · **M9 delivery — webhook only** (§3) |
+| **Next up** | M8 workload optimization — the largest unclaimed saving (§7) |
 | **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
-| **Tests** | 293 passing across 24 files |
+| **Tests** | 340 passing across 27 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
 
 ### Run it
@@ -81,6 +81,13 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
   order of lines in a file. Untagged and unmapped cost are counted separately —
   one needs somebody to tag a resource, the other needs somebody to update the
   org chart, and one number for both hides which.
+- **Scheduled digest (M9)** at `/api/digest` — the first thing here that reaches a
+  reader who did not open it. Spend, change, material movers, in-period anomalies,
+  budgets over or forecast over, and cost per unit above the breakdown because
+  whichever number is read first frames the rest. Says "nothing needs attention"
+  when that is true, which is what buys credibility for the week it is not.
+  Needs no stored state: a digest for a named period is a pure function of it, so
+  the scheduler is the only state there is.
 - **MCP server** at `/api/mcp` — 9 provider-agnostic tools, 2 resources, 2 prompts.
 - **Deploy templates** — CloudFormation (hub + member roles), Terraform module,
   both clean under `cfn-lint` / `terraform validate`.
@@ -142,7 +149,8 @@ tense and it read as shipped.
 | Commitment-benefit redistribution across teams | M7, unbuilt | Still distinct from the shared-cost strategies that ship. A team covered by a Savings Plan it did not buy shows the discount; the team that bought it shows the bill |
 | No importer for any specific CMDB schema | M7, partial | The mapping format takes a CSV, which is what a CMDB exports — but the columns have to be renamed by hand |
 | Elasticity — does scaling track traffic? | M5, unbuilt | Needs hourly cost. Cost Explorer keeps hourly for 14 days and this adapter declares daily/monthly only |
-| Scheduled digests and alerts (email / Slack / webhook) | M9 | Nothing here pushes anything. Both practitioner accounts name this as what changed behaviour |
+| Digest email, and per-team routing | M9, partial | One digest, one https webhook. Email needs a transport and credentials; routing by owner needs a destination per entity, which is a second config surface |
+| Digest delivery is at-most-once, with no retry | M9 | A scheduler that retries is the right place for it, and that needs no state here |
 | Metric `unit` and `label` are rendered as written | — | They come from the operator's CSV, so the dictionary cannot translate them: the seeded demo shows "order 1건당 비용" on a Korean page. Documented in `.env.example` as "write them in the language your team reads" |
 | Resource-level detail beyond 14 days | M3 | Coverage screen reports it as unavailable rather than empty |
 | `provider-conformance` suite | M6 | Deferred until Azure exists to test against |
@@ -236,6 +244,12 @@ Rate optimization is genuinely covered. The other half of what M4 promised —
 right-sizing, idle and unattached resources, recommendation lifecycle — was never
 built, and §1 called the whole milestone done until 2026-08-19. Those rows are in
 §3 now.
+
+**M9 shipped (2026-08-19), and needed no database.** The note that it required
+the project's first writable state was wrong: a digest for a named period is a
+pure function of that period, so the schedule is the only state. `/api/digest`
+returns 404 without a secret, takes its destination from the environment and
+never from the request, and sends nothing at all if the read fails.
 
 **M7 shipped its tag half (2026-08-19).** Effective-dated tag → entity →
 department, with the rename and reorg cases both tested and both visible in the
@@ -362,6 +376,9 @@ running something rather than by reading it.
 | A unit rate formatted as a bill rounded away to nothing | Cost per order is $0.4356 and cost per request is sub-thousandth; `formatCurrency` snaps anything under half a cent to zero and writes whole dollars above ten. The headline read "$0.01" and the chart axis drew five ticks all reading "$0". Every money formatter here is deliberately tuned for bill-sized figures — correct, and exactly wrong two orders of magnitude down. Unit economics is the first screen whose numbers live there, and the only way to see it was to render the page. |
 
 | Two different gaps shared one bucket | Untagged cost and cost tagged with a value the org chart does not know both landed in "unallocated". They need opposite fixes — tag a resource, versus update a mapping — and one number for both says neither. The seeded estate has $189,403 of the first and $548,237 of the second, which is not a rounding difference. |
+
+| A month was compared against "the 31 days before it" | Which is one day of May plus all of June — a window nobody has a name for and nobody would recognise in a report. The seeded July digest read +6.5%; against June it is +9.8%. Months are not the same length, so a period has to name its own comparison rather than subtracting its own duration. Found by reading the rendered digest, not the code. |
+| The quietest week still listed three movers | $66, $57 and $41 against a $59,533 bill. Top-three is a rank, not a filter, so a flat week produces a confident-looking breakdown of noise — which is how a digest teaches its readers to skim past it. A mover now has to clear a share of the period total. |
 
 **Found by reading, not by running.** The five above came from checking this
 codebase against two outside accounts of FinOps practice — [우아한형제들](https://techblog.woowahan.com/22855/)

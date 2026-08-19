@@ -92,3 +92,14 @@ export type {
   ResolveQuery,
   ResolvedEntity,
 } from './mapping'
+
+export { buildDigest } from './digest'
+export type {
+  Digest,
+  DigestAnomaly,
+  DigestBudget,
+  DigestInput,
+  DigestMover,
+  DigestPeriod,
+  DigestUnitCost,
+} from './digest'

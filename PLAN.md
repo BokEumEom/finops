@@ -537,16 +537,41 @@ Not shipped:
 - **Revenue** as a metric. The format supports it; nothing validates that a
   currency-valued metric is not being divided by a currency-valued cost.
 
-### M9 — Delivery (1 week)
+### M9 — Delivery ✅ complete · webhook only
 
-Nothing in this tool pushes anything. Both practitioner accounts it was checked
-against name scheduled reporting as the mechanism that actually changed
-behaviour — a dashboard is opened by people who already care.
+Both practitioner accounts name scheduled reporting, not the dashboard, as the
+mechanism that changed behaviour. A dashboard is opened by people who already
+care.
 
-- Weekly/monthly digest per team: spend, change, top movers, a link to the view.
-- Anomaly notifications, routed by the same owner mapping M7 introduces.
-- Email and webhook. Requires the first writable state in the project (send
-  history, thresholds), which is what makes it a milestone rather than a patch.
+Shipped:
+
+- **`/api/digest`** — `GET` previews, `POST` delivers. Weekly or monthly period,
+  each compared against a like-for-like window (a month against a calendar month,
+  not against "the 31 days before it").
+- Spend, change, material movers, anomalies detected in the period, budgets over
+  or forecast over, and **cost per unit** — which is the framing that changes
+  what happens next, so it sits above the service breakdown.
+- **"Nothing needs attention this period."** A digest that always reads as an
+  alert gets filtered, and the week that matters is filtered with it.
+- Delivery to an https webhook — Slack, Teams, and Discord-compatible endpoints
+  render the `text` field; the structured digest travels alongside.
+
+**This needed no writable state, contrary to the note this section used to
+carry.** A digest for a named period is a pure function of that period, so
+re-running it produces the same report and there is nothing to remember. The
+schedule is the state: each anomaly falls in exactly one week, so a weekly run
+reports each one exactly once. Duplicate delivery from a scheduler firing twice
+is a nuisance, not a correctness failure, and a database to prevent it would cost
+more than it saves.
+
+Not shipped:
+
+- **Email.** Needs a transport and credentials to manage; a webhook covers Slack,
+  which is where these are actually read.
+- **Per-team routing.** One digest, one destination. Routing by owner needs M7's
+  mapping *and* a destination per entity, which is a second config surface.
+- **Retries.** Delivery is at-most-once per call. A scheduler that retries is the
+  right place for that, and it does not need this process to remember anything.
 
 ### M6 — Azure adapter (2 weeks) — *the extensibility proof*
 

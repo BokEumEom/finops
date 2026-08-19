@@ -75,6 +75,10 @@ says exactly that rather than failing with a missing-table error.
 | `FINOPS_API_BUDGET_USD` | Billable-API ceiling per container, per 24h window. Resets on its own. Default `2` |
 | `FINOPS_METRICS_PATH` | Business-volume CSV for unit economics. Mount it into the container. Default `data/metrics.csv` |
 | `FINOPS_ORG_MAPPING_PATH` | Effective-dated tag → entity → department mapping. Default `data/org-mapping.csv` |
+| `FINOPS_DIGEST_SECRET` | Enables `/api/digest`. Unset means the route returns 404 |
+| `FINOPS_DIGEST_WEBHOOK_URL` | Where the digest is delivered. Must be https |
+| `FINOPS_DIGEST_LOCALE` | `en` or `ko`. Default `en` |
+| `FINOPS_DASHBOARD_URL` | Linked at the foot of the digest |
 | `PORT`, `HOSTNAME` | Default `3000` and `0.0.0.0` |
 
 ### The hub role, off Vercel
