@@ -81,3 +81,14 @@ export type {
   UnitEconomicsPeriod,
   UnitEconomicsReport,
 } from './unit-economics'
+
+export { applyMapping, resolveEntity } from './mapping'
+export type {
+  MappedEntity,
+  MappedRow,
+  MappingOutcome,
+  MappingRule,
+  MatchKind,
+  ResolveQuery,
+  ResolvedEntity,
+} from './mapping'

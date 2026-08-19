@@ -62,6 +62,12 @@ RUN if [ -f data/metrics.csv ]; then \
       mkdir -p .next/standalone/data && cp data/metrics.csv .next/standalone/data/; \
     fi
 
+# The demo org chart. Same guard, same reasoning: without it the Allocation
+# screen groups on the raw tag value and says so.
+RUN if [ -f data/org-mapping.csv ]; then \
+      mkdir -p .next/standalone/data && cp data/org-mapping.csv .next/standalone/data/; \
+    fi
+
 # --- runner -----------------------------------------------------------------
 # Node rather than Bun: `output: 'standalone'` emits a Node server, and the
 # runtime image should carry no build tooling.

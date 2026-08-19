@@ -181,6 +181,23 @@ const COMMITMENT_SAVINGS_RATE = 0.31
  * the commitment was already paid for — but it does carry an effective cost,
  * which is what the workload actually consumed.
  */
+/**
+ * The team that renamed itself, and the date it did.
+ *
+ * Deliberate, like the commitment cliff: a seeded estate where nothing is ever
+ * renamed cannot demonstrate the failure the mapping layer exists for. Grouping
+ * on the raw tag value splits `payments` and `billing` into two rows that never
+ * rejoin, and no report can tell that the second continues the first. With
+ * `data/org-mapping.csv` loaded they resolve to one entity.
+ */
+export const RENAME = { from: 'payments', to: 'billing', on: '2026-05-01' } as const
+
+/** Tags as they were written on a given day. */
+function tagsOn(tags: Record<string, string>, day: Date): Record<string, string> {
+  if (tags['team'] !== RENAME.from || toIsoDate(day) < RENAME.on) return tags
+  return { ...tags, team: RENAME.to }
+}
+
 export function toCharges(
   s: Series,
   day: Date,
@@ -213,7 +230,7 @@ export function toCharges(
     ProviderName: 'AWS',
     PublisherName: 'AWS',
     InvoiceIssuerName: 'AWS',
-    Tags: s.tags,
+    Tags: tagsOn(s.tags, day),
   } as const
 
   const rows: FocusRow[] = []

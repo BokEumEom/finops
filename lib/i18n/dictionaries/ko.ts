@@ -193,6 +193,18 @@ export const ko: Dictionary = {
     ownersFoot: (tag: string) => `서로 다른 ${tag} 값`,
     reconcile: (total: string) =>
       `어떤 전략을 쓰든 배분됨 + 미배분은 항상 ${total}입니다 — 설계상 인보이스와 반드시 일치합니다.`,
+    unallocatedSplit: (untagged: string, unmapped: string) =>
+      `태그 없음 ${untagged} · 태그는 있으나 매핑 없음 ${unmapped} — 서로 다른 조치가 필요합니다`,
+    mappingActive: '조직 매핑이 적용되어 있습니다.',
+    mappingActiveBody: (rules: number) =>
+      `${rules}개 규칙이 각 청구 시점 기준으로 태그 값을 엔티티에 연결합니다. 이름을 바꾼 팀도 한 행으로 유지되고, 조직 개편이 그 이전 기간을 다시 쓰지 않습니다.`,
+    mappingMalformed: '조직 매핑 파일을 읽을 수 없습니다.',
+    unmappedTitle: '매핑되지 않은 태그 값',
+    unmappedSub: (cost: string) =>
+      `${cost}는 태그는 있지만 조직도가 아는 주인이 없습니다. 태그 없는 비용과는 다른 문제입니다 — 리소스에는 주인이 적혀 있고, 매핑이 따라가지 못한 것입니다.`,
+    colValue: (tag: string) => `${tag} 값`,
+    byDepartmentTitle: '부서별',
+    byDepartmentSub: '오늘의 조직도가 아니라, 각 청구 시점에 유효했던 매핑으로 집계했습니다.',
     caveatTitle: (tag: string) => `${tag} 태그 원본 값으로 묶고 있습니다.`,
     caveatBody: (tag: string) =>
       `${tag} 이름을 바꾸면 과거 수치도 같이 따라 움직입니다 — 조직 개편이 과거를 조용히 다시 쓰는 셈입니다. 조직 구조를 유효일자가 있는 별도 매핑으로 분리해야 해결되는데, 아직 구현하지 않았습니다(M7).`,

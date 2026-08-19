@@ -15,10 +15,10 @@ closes, a decision changes, or a known gap opens or closes.
 
 | | |
 | --- | --- |
-| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · M4 commitments — rate-optimization half only (§3) · **M5 unit economics — minus elasticity** (§3) |
-| **Next up** | M7 allocation mapping, or M9 delivery — see §7 |
+| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · M4 commitments — rate-optimization half only (§3) · M5 unit economics — minus elasticity (§3) · **M7 allocation mapping — tag rules only** (§3) |
+| **Next up** | M9 delivery, or M8 workload optimization — see §7 |
 | **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
-| **Tests** | 259 passing across 22 files |
+| **Tests** | 293 passing across 24 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
 
 ### Run it
@@ -72,6 +72,15 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
   covers is marked and excluded from the headline rather than divided — business
   metrics lag cost, and dividing a full month of spend by two-thirds of its orders
   reports an efficiency collapse that never happened.
+- **Org mapping (M7)** — a tag value resolves to a stable entity *as of the charge
+  date*, so a team that renames stays one row and today's reorg does not rewrite
+  last quarter. Against the seeded estate, where `payments` retags to `billing` in
+  May, allocation without the mapping shows two rows ($196,938 and $73,065) that
+  never rejoin; with it, one row of $270,002. Overlapping windows for one value
+  are refused at load, because which rule applied would otherwise depend on the
+  order of lines in a file. Untagged and unmapped cost are counted separately —
+  one needs somebody to tag a resource, the other needs somebody to update the
+  org chart, and one number for both hides which.
 - **MCP server** at `/api/mcp` — 9 provider-agnostic tools, 2 resources, 2 prompts.
 - **Deploy templates** — CloudFormation (hub + member roles), Terraform module,
   both clean under `cfn-lint` / `terraform validate`.
@@ -129,8 +138,9 @@ tense and it read as shipped.
 | No identity, roles, or audit (Basic auth stopgap only) | see §4 | One shared password is not an authorization model |
 | `getMeta` reports the currency last *observed*, not the account's | — | Every screen formats with it. A process that serves `getMeta` before any cost query still answers USD. Cost Explorer only reports a unit alongside an amount, and `getMeta` makes no billable call |
 | **Connections are env-var only** | see §5 | Adding an account needs a redeploy |
-| Allocation mapping layer (tag → entity → effective-dated org) | M7 | A team rename silently rewrites history |
-| Commitment-benefit redistribution across teams | M7 | Distinct from the shared-cost strategies that ship |
+| Account and resource-id mapping rules | M7, partial | `resolveEntity` accepts an account rule and no screen passes one: allocation groups by tag only. Resource-id patterns are not implemented at all |
+| Commitment-benefit redistribution across teams | M7, unbuilt | Still distinct from the shared-cost strategies that ship. A team covered by a Savings Plan it did not buy shows the discount; the team that bought it shows the bill |
+| No importer for any specific CMDB schema | M7, partial | The mapping format takes a CSV, which is what a CMDB exports — but the columns have to be renamed by hand |
 | Elasticity — does scaling track traffic? | M5, unbuilt | Needs hourly cost. Cost Explorer keeps hourly for 14 days and this adapter declares daily/monthly only |
 | Scheduled digests and alerts (email / Slack / webhook) | M9 | Nothing here pushes anything. Both practitioner accounts name this as what changed behaviour |
 | Metric `unit` and `label` are rendered as written | — | They come from the operator's CSV, so the dictionary cannot translate them: the seeded demo shows "order 1건당 비용" on a Korean page. Documented in `.env.example` as "write them in the language your team reads" |
@@ -226,6 +236,11 @@ Rate optimization is genuinely covered. The other half of what M4 promised —
 right-sizing, idle and unattached resources, recommendation lifecycle — was never
 built, and §1 called the whole milestone done until 2026-08-19. Those rows are in
 §3 now.
+
+**M7 shipped its tag half (2026-08-19).** Effective-dated tag → entity →
+department, with the rename and reorg cases both tested and both visible in the
+seeded demo. Account rules exist in the resolver and reach no screen; resource-id
+patterns and commitment-benefit redistribution are unbuilt and are in §3.
 
 **Phase 0 is done (2026-08-19).** Three defects that only appear at a larger
 estate than this was verified against: the API budget ratcheting shut on
@@ -345,6 +360,8 @@ running something rather than by reading it.
 | Every answer was cached for three hours, including ones that cannot change | A closed billing period is immutable, and the queries reaching furthest back are also the widest — the six-month default Overview, year-over-year comparisons. They were paying $0.01 a request to re-derive June, eight times a day, forever. TTL is tiered by how settled the period is now. The cache is the primary cost control, so a flat TTL was the largest avoidable line in the bill. |
 
 | A unit rate formatted as a bill rounded away to nothing | Cost per order is $0.4356 and cost per request is sub-thousandth; `formatCurrency` snaps anything under half a cent to zero and writes whole dollars above ten. The headline read "$0.01" and the chart axis drew five ticks all reading "$0". Every money formatter here is deliberately tuned for bill-sized figures — correct, and exactly wrong two orders of magnitude down. Unit economics is the first screen whose numbers live there, and the only way to see it was to render the page. |
+
+| Two different gaps shared one bucket | Untagged cost and cost tagged with a value the org chart does not know both landed in "unallocated". They need opposite fixes — tag a resource, versus update a mapping — and one number for both says neither. The seeded estate has $189,403 of the first and $548,237 of the second, which is not a rounding difference. |
 
 **Found by reading, not by running.** The five above came from checking this
 codebase against two outside accounts of FinOps practice — [우아한형제들](https://techblog.woowahan.com/22855/)

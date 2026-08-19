@@ -40,7 +40,7 @@ for this design, and each one contradicts how a naive cost dashboard gets built:
 | --- | --- |
 | **Net Amortized cost — not Unblended — is the correct allocation basis.** Unblended misattributes every RI/SP-covered instance; Net Amortized spreads commitment discounts onto the services that benefited and includes EDP discounts. | FOCUS `EffectiveCost` is our **default metric**, with `BilledCost` available as an explicit toggle. Getting this wrong makes every allocation number wrong. |
 | **Unit economics beat absolute cost targets.** Cost per order, cost per request, and cloud spend ÷ revenue motivate engineers; "cut 10%" does not. | **Built** (M5). Volume arrives as a CSV, cost per unit is charted against spend, and a period the metric does not fully cover is marked rather than divided. Elasticity — the hourly correlation — is not built. |
-| **Org hierarchy belongs in a CMDB, not in resource tags.** They tag Service/Role/Zone and join to organizational data separately, because tags drift and orgs reorganize. | **Not built.** Allocation currently groups on the raw tag value — the exact failure mode described. Scoped as M7 (§6.6). |
+| **Org hierarchy belongs in a CMDB, not in resource tags.** They tag Service/Role/Zone and join to organizational data separately, because tags drift and orgs reorganize. | **Built** (M7). A tag value resolves to a stable entity, and the entity to a department, both as of the charge date. Account and resource-id rules are not built. |
 | **CUR lags ~3 days; they built ~10-minute anomaly detection by polling APIs directly.** | Independent confirmation of the two-plane design: a live API plane is not a convenience, it is the only way anomaly detection is useful. |
 
 Also adopted: their bar of **90%+ tagging compliance enforced by automated validation**
@@ -48,9 +48,11 @@ is the Coverage screen's target, and their framing — *make cost visible to eng
 the way an electricity meter changes household behaviour* — is the product's north star.
 
 **Scorecard, so this section is not mistaken for a description of the software.**
-Three of the four findings are implemented (effective cost as the default metric;
-the live plane, which exists because the export lags three days; unit economics,
-minus elasticity). One is not: the mapping layer. Their commitment-benefit redistribution
+All four findings now have an implementation: effective cost as the default
+metric; the live plane, which exists because the export lags three days; unit
+economics, minus elasticity; and the mapping layer, for tags. Their
+commitment-benefit redistribution across teams — "Woowa Custom cost" — remains
+unbuilt and is a different mechanism from the shared-cost strategies that ship. Their commitment-benefit redistribution
 across teams — "Woowa Custom cost" — is also unbuilt and is a different mechanism
 from the shared-cost strategies that ship today.
 
@@ -246,25 +248,29 @@ is an artifact of consolidated billing and misleads in every allocation context.
   test asserts allocated total equals source total to the cent under every strategy.
 - Grouping is by raw tag value (`team`, `service`, `env`).
 
-**Designed but NOT built — the mapping layer.** Earlier drafts of this section
-described the following as if it existed. It does not; `allocate()` groups
-directly on the tag value:
+**Built for tags (M7).** A charge resolves through both indirections below, each
+effective-dated. Account and resource-id rules are still unbuilt, as is
+commitment-benefit redistribution — see M7 in §7 for exactly which:
 
 ```text
 FOCUS row ──(tag rules, account rules, resource-id patterns)──▶ Entity
 Entity ──(versioned org mapping, effective-dated)──▶ Team ──▶ Department
 ```
 
-The motivation is real and comes from practitioners: grouping on a raw tag value
-breaks the moment a team renames itself, and organizations reorganize far more
-often than they retag. Woowa Brothers keep organizational structure in a CMDB
-joined to Service/Role/Zone tags precisely so that a reorg does not rewrite
-history. Until that layer exists, a rename silently changes every historical
-report in this dashboard, and nothing warns you.
+The motivation comes from practitioners: grouping on a raw tag value breaks the
+moment a team renames itself, and organizations reorganize far more often than
+they retag. Woowa Brothers keep organizational structure in a CMDB joined to
+Service/Role/Zone tags precisely so that a reorg does not rewrite history.
 
-Tracked as **M7**, with the honest note that shared-cost *strategies* (splitting
-untagged cost) are a different thing from commitment-benefit *redistribution*
-across teams — the latter is also unbuilt.
+The seeded estate demonstrates it: `payments` retags to `billing` in May, and
+without a mapping the Allocation screen shows two rows of $196,938 and $73,065
+that never rejoin. With one, a single $270,002 row.
+
+**Without a mapping file the old behaviour is unchanged** — grouping is on the
+raw tag value, and the screen says so rather than implying an org chart it does
+not have. Shared-cost *strategies* (splitting untagged cost) remain a different
+thing from commitment-benefit *redistribution* across teams; the latter is still
+unbuilt.
 
 ### 6.7 Credentials — host-aware, never stored
 
@@ -550,16 +556,31 @@ behaviour — a dashboard is opened by people who already care.
 - **Gate:** passes the conformance suite with *zero* UI changes. If the UI needs edits,
   the abstraction is wrong and we fix `core` rather than special-case Azure.
 
-### M7 — Allocation mapping layer (1.5 weeks)
+### M7 — Allocation mapping layer — *tag rules shipped*
 
-Closes the gap named in §6.6 and §2.
+Closes the gap named in §6.6 and §2, for tags.
 
-- Tag/account/resource-id rules resolving a charge to an **entity**, stored as data.
-- Effective-dated entity → team → department mapping, so a reorg does not rewrite
-  history and last quarter's report still reconciles to last quarter's org chart.
-- Commitment-benefit redistribution across teams, proportional to usage — distinct
-  from the untagged-cost strategies that ship today.
-- Import path for an existing CMDB, since nobody wants to re-enter their org chart.
+Shipped:
+
+- **Tag rules resolving a charge to an entity**, stored as data (`data/org-mapping.csv`).
+- **Effective-dated entity → department**, resolved against the charge date, so a
+  reorg does not rewrite history and last quarter's report still reconciles to
+  last quarter's org chart. Both the rename and the reorg case are tested.
+- **Overlapping windows are refused at load.** Two rules covering one value on one
+  day would make resolution depend on the order of lines in a file, and every
+  figure would stay plausible while it changed.
+- **Untagged and unmapped cost are counted separately.** They need opposite fixes.
+
+Not shipped:
+
+- **Account and resource-id rules.** `resolveEntity` accepts an account rule;
+  nothing passes one, because the Allocation screen groups by tag. Resource-id
+  patterns are not implemented.
+- **Commitment-benefit redistribution across teams.** Still distinct from the
+  untagged-cost strategies, and still unbuilt: a team covered by a Savings Plan it
+  did not buy shows the discount, and the team that bought it shows the bill.
+- **A CMDB importer.** The format takes a CSV, which is what a CMDB exports, but
+  the columns have to be renamed by hand. That may be all this ever needs.
 
 ## 8. Testing Strategy
 

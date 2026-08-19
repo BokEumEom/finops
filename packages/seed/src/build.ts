@@ -22,6 +22,7 @@ import {
 } from '@finops/store'
 import { generateDataset } from './generate'
 import { toMetricsCsv } from './metrics'
+import { buildOrgMappingCsv } from './org-mapping'
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const DB_PATH = resolve(REPO_ROOT, 'data/finops.db')
@@ -34,6 +35,9 @@ const DB_PATH = resolve(REPO_ROOT, 'data/finops.db')
  * for seeded data. If the parser breaks, the demo breaks — which is the point.
  */
 const METRICS_PATH = resolve(REPO_ROOT, 'data/metrics.csv')
+
+/** The demo org chart, read by the same loader an operator's own file goes through. */
+const MAPPING_PATH = resolve(REPO_ROOT, 'data/org-mapping.csv')
 
 async function main(): Promise<void> {
   const startedAt = performance.now()
@@ -74,6 +78,7 @@ async function main(): Promise<void> {
   }
 
   await writeFile(METRICS_PATH, toMetricsCsv(dataset.metrics), 'utf8')
+  await writeFile(MAPPING_PATH, buildOrgMappingCsv(), 'utf8')
 
   const elapsed = ((performance.now() - startedAt) / 1000).toFixed(1)
   console.info(
@@ -83,6 +88,7 @@ async function main(): Promise<void> {
       `to ${DB_PATH} in ${elapsed}s (${dataset.meta.startDate} → ${dataset.meta.endDate})`,
   )
   console.info(`Wrote ${dataset.metrics.length.toLocaleString()} business-metric rows to ${METRICS_PATH}`)
+  console.info(`Wrote the demo org mapping to ${MAPPING_PATH}`)
 }
 
 main().catch((error: unknown) => {

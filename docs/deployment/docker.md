@@ -74,6 +74,7 @@ says exactly that rather than failing with a missing-table error.
 | `FINOPS_AUTH_MODE` | `external` if a proxy authenticates; `public` for a deliberate demo |
 | `FINOPS_API_BUDGET_USD` | Billable-API ceiling per container, per 24h window. Resets on its own. Default `2` |
 | `FINOPS_METRICS_PATH` | Business-volume CSV for unit economics. Mount it into the container. Default `data/metrics.csv` |
+| `FINOPS_ORG_MAPPING_PATH` | Effective-dated tag → entity → department mapping. Default `data/org-mapping.csv` |
 | `PORT`, `HOSTNAME` | Default `3000` and `0.0.0.0` |
 
 ### The hub role, off Vercel

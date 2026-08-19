@@ -192,6 +192,19 @@ export const en = {
     ownersFoot: (tag: string) => `distinct ${tag} values`,
     reconcile: (total: string) =>
       `Whatever the strategy, attributed plus unallocated always equals ${total} — the numbers reconcile to the invoice by construction.`,
+    unallocatedSplit: (untagged: string, unmapped: string) =>
+      `${untagged} untagged · ${unmapped} tagged but unmapped — two different fixes`,
+    mappingActive: 'Org mapping is active.',
+    mappingActiveBody: (rules: number) =>
+      `${rules} rules resolve tag values to entities as of each charge date, so a team that renamed stays one row and a reorg does not rewrite the months before it.`,
+    mappingMalformed: 'The org mapping file could not be read.',
+    unmappedTitle: 'Tag values with no mapping',
+    unmappedSub: (cost: string) =>
+      `${cost} is tagged but belongs to nobody the org chart knows. This is a different problem from untagged cost: the resource has an owner written on it, and the mapping has not caught up.`,
+    colValue: (tag: string) => `${tag} value`,
+    byDepartmentTitle: 'By department',
+    byDepartmentSub:
+      'Rolled up through the mapping in force on each charge, not through today’s org chart.',
     caveatTitle: (tag: string) => `Grouping is on the raw ${tag} tag.`,
     caveatBody: (tag: string) =>
       `If a ${tag} is renamed, historical figures here move with it — a reorg silently rewrites the past. Keeping organizational structure in a separate, effective-dated mapping is what fixes that, and it is not built yet (M7).`,

@@ -1,9 +1,10 @@
-import { SHARED_COST_STRATEGIES, allocate, type SharedCostStrategy } from '@finops/core'
+import { SHARED_COST_STRATEGIES, allocate, applyMapping, type SharedCostStrategy } from '@finops/core'
 import { BarList } from '@/components/chart/BarList'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
 import { StatTile } from '@/components/ui/StatTile'
 import { buildColorScale } from '@/lib/colors'
+import { readOrgMapping } from '@/lib/mapping-source'
 import { getPageContext, type SearchParams } from '@/lib/page-data'
 import { getSource } from '@/lib/source'
 
@@ -48,11 +49,38 @@ export default async function AllocationPage({
   const strategyParam = typeof params['split'] === 'string' ? params['split'] : undefined
   const strategy: SharedCostStrategy = isStrategy(strategyParam) ? strategyParam : 'unallocated'
 
-  const rows = await getSource().queryCostsByTag(range, metric, tagKey, 'monthly')
+  const [rows, mapping] = await Promise.all([
+    getSource().queryCostsByTag(range, metric, tagKey, 'monthly'),
+    readOrgMapping(),
+  ])
+
+  /**
+   * The mapping layer, when there is one.
+   *
+   * Without it this page groups on the raw tag value, which is what it always
+   * did and which the caveat below still warns about. With it, a tag value
+   * resolves to a stable entity as of the charge date — so a team that renamed
+   * stays one row, and a reorg does not rewrite the months before it.
+   */
+  const mapped = mapping.ok ? applyMapping(rows, mapping.rules, { key: tagKey }) : undefined
+
   const result = allocate(
-    rows.map((r) => ({ key: r.groupValue, cost: r.cost })),
+    mapped?.inputs ?? rows.map((r) => ({ key: r.groupValue, cost: r.cost })),
     strategy,
   )
+
+  const labelFor = (key: string): string => mapped?.entities.get(key)?.label ?? key
+
+  /** Departments only exist once a mapping supplies them. */
+  const byDepartment = new Map<string, number>()
+  if (mapped) {
+    for (const line of result.lines) {
+      const department = mapped.entities.get(line.key)?.department
+      if (department === undefined) continue
+      byDepartment.set(department, (byDepartment.get(department) ?? 0) + line.totalCost)
+    }
+  }
+  const departments = [...byDepartment.entries()].sort((a, b) => b[1] - a[1])
 
   const colorFor = buildColorScale(result.lines.map((l) => l.key))
   const unallocatedShare = result.total > 0 ? result.unallocated / result.total : 0
@@ -100,9 +128,16 @@ export default async function AllocationPage({
           value={fmt.currency(result.unallocated)}
           foot={
             <span>
-              {strategy === 'unallocated'
-                ? t.allocation.unallocatedNoTag(fmt.percent(unallocatedShare), tagKey)
-                : t.allocation.unallocatedSpread(result.lines.length)}
+              {strategy !== 'unallocated'
+                ? t.allocation.unallocatedSpread(result.lines.length)
+                : mapped
+                  ? // With a mapping, this bucket holds two different problems.
+                    // "X% has no team tag" was true before and is not now.
+                    t.allocation.unallocatedSplit(
+                      fmt.currency(mapped.untaggedCost),
+                      fmt.currency(mapped.unmappedCost),
+                    )
+                  : t.allocation.unallocatedNoTag(fmt.percent(unallocatedShare), tagKey)}
             </span>
           }
         />
@@ -123,19 +158,79 @@ export default async function AllocationPage({
         </p>
       </div>
 
-      {/* Naming a known limitation on the screen it affects, rather than only in
-          a plan document nobody reads before trusting a number. */}
-      <div
-        className="notice"
-        style={{ marginBottom: 16, borderLeftColor: 'var(--warning)' }}
-      >
-        <span aria-hidden style={{ lineHeight: 1.4 }}>
-          ◆
-        </span>
-        <p style={{ margin: 0 }}>
-          <strong>{t.allocation.caveatTitle(tagKey)}</strong> {t.allocation.caveatBody(tagKey)}
-        </p>
-      </div>
+      {/* The state of the mapping layer, on the screen it changes the meaning of.
+          Without one, grouping is on the raw tag value and a rename rewrites
+          history — a limitation worth naming here rather than only in a plan
+          document nobody reads before trusting a number. */}
+      {mapping.ok ? (
+        <div className="notice" style={{ marginBottom: 16 }}>
+          <span aria-hidden style={{ lineHeight: 1.4 }}>
+            ◆
+          </span>
+          <p style={{ margin: 0 }}>
+            <strong>{t.allocation.mappingActive}</strong>{' '}
+            {t.allocation.mappingActiveBody(mapping.rules.length)}
+          </p>
+        </div>
+      ) : (
+        <div
+          className="notice"
+          style={{ marginBottom: 16, borderLeftColor: 'var(--warning)' }}
+        >
+          <span aria-hidden style={{ lineHeight: 1.4 }}>
+            ◆
+          </span>
+          <p style={{ margin: 0 }}>
+            <strong>
+              {mapping.malformed ? t.allocation.mappingMalformed : t.allocation.caveatTitle(tagKey)}
+            </strong>{' '}
+            {mapping.malformed ? mapping.reason : t.allocation.caveatBody(tagKey)}
+          </p>
+        </div>
+      )}
+
+      {mapped && mapped.unmappedValues.length > 0 ? (
+        <Card
+          title={t.allocation.unmappedTitle}
+          subtitle={t.allocation.unmappedSub(fmt.currency(mapped.unmappedCost))}
+        >
+          <div className="table-wrap">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th scope="col">{t.allocation.colValue(tagKey)}</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>{t.common.total}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mapped.unmappedValues.map((entry) => (
+                  <tr key={entry.value}>
+                    <td className="name">{entry.value}</td>
+                    <td className="num">{fmt.currency(entry.cost)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : null}
+
+      {departments.length > 0 ? (
+        <Card title={t.allocation.byDepartmentTitle} subtitle={t.allocation.byDepartmentSub}>
+          <BarList
+            currency={currency}
+            showShare={false}
+            items={departments.map(([department, cost]) => ({
+              key: department,
+              label: department,
+              value: cost,
+              color: colorFor(department),
+              note: fmt.percent(result.total > 0 ? cost / result.total : 0, 0),
+            }))}
+            emptyMessage={t.allocation.emptyBar(tagKey)}
+          />
+        </Card>
+      ) : null}
 
       <div className="grid grid-2">
         <Card
@@ -147,7 +242,7 @@ export default async function AllocationPage({
             showShare={false}
             items={result.lines.map((line) => ({
               key: line.key,
-              label: line.key,
+              label: labelFor(line.key),
               value: line.totalCost,
               color: colorFor(line.key),
               // Share of the true total, so it agrees with the table beside it —
@@ -175,7 +270,7 @@ export default async function AllocationPage({
                   <tr key={line.key}>
                     <td className="name">
                       <span className="swatch" style={{ background: colorFor(line.key) }} aria-hidden />
-                      {line.key}
+                      {labelFor(line.key)}
                     </td>
                     <td className="num">{fmt.currency(line.directCost)}</td>
                     <td className="num" style={{ color: line.sharedCost > 0 ? undefined : 'var(--ink-muted)' }}>
