@@ -502,16 +502,38 @@ capability that happened to share a milestone heading. They are tracked in
 present tense while §1 of STATE.md called M4 done, which is the same failure mode
 `778c306` fixed for the allocation mapping layer.
 
-### M8 — Workload optimization (2 weeks)
+### M8 — Workload optimization ✅ complete · minus the lifecycle
 
 The waste-identification half of the original M4. Right-sizing and idle-resource
-detection are where most estates' recoverable spend actually sits, and this tool
-currently surfaces none of it.
+detection are where most estates' recoverable spend actually sits.
 
-- Compute Optimizer and Cost Optimization Hub recommendations with estimated savings.
-- Idle and unattached resource detection (unattached EBS, idle RDS, unused ELB).
-- Recommendation lifecycle: acknowledge / snooze / dismiss with an audit trail.
-- Decide whether to bridge to the awslabs MCP server or implement directly.
+Shipped:
+
+- **Cost Optimization Hub** as the single source. It aggregates Compute
+  Optimizer's rightsizing, idle- and unattached-resource detection, and
+  modernization recommendations across every account in the organization, read
+  from the management account in **one free call**. Fanning out `DescribeVolumes`
+  per account per region would find the same volumes and would reintroduce
+  exactly the multiplication Phase 0 removed from the cost path.
+- **Commitment purchases are dropped** even though the same API returns them.
+  The Commitments screen reports those from Cost Explorer, and adding the two
+  screens' totals would count the same dollars twice.
+- **Quick wins** — low effort and reversible, then ranked by savings. Effort is
+  the filter, not the sort.
+- `finops_list_optimizations` over MCP, carrying the same two caveats in its
+  description so an agent relaying the total says them too.
+
+Not shipped:
+
+- **Recommendation lifecycle: acknowledge / snooze / dismiss with an audit
+  trail.** This is the one thing left in the project that genuinely needs
+  writable state — unlike M9, where the same assumption turned out to be wrong.
+  "We looked at this and decided not to" is not derivable from anything, so a
+  rejected recommendation reappears every week looking new.
+- **Verification against a real enrolled account.** Every test runs against a
+  mocked client; the adapter has never been pointed at live Cost Optimization Hub.
+
+Not needed: the awslabs MCP server bridge. One SDK client covers it.
 
 ### M5 — Unit economics — *partially shipped*
 

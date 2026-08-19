@@ -115,6 +115,10 @@ export function withCache(source: CostSource, namespace: string): CostSource {
 
     listAnomalies: cache('listAnomalies', () => source.listAnomalies(), fixed(ANOMALY_TTL_SECONDS)),
 
+    // Free per request at the provider, but the call is slow and the answer
+    // changes at most daily — Cost Optimization Hub refreshes on its own cycle.
+    optimizations: cache('optimizations', () => source.optimizations(), fixed(OPEN_TTL_SECONDS)),
+
     // Four billable Cost Explorer calls plus three free describes. Worth caching
     // hard: an expiry date does not change between page views, and the money
     // figures move on the same schedule as everything else.

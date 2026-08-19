@@ -128,6 +128,19 @@ const GOVERN: readonly NavItem[] = [
     ),
   },
   {
+    href: '/optimization',
+    label: 'optimization',
+    icon: icon(
+      <>
+        <path d="M8 1.8v3" />
+        <path d="M8 11.2v3" />
+        <circle cx="8" cy="8" r="3.2" />
+        <path d="M1.8 8h3" />
+        <path d="M11.2 8h3" />
+      </>,
+    ),
+  },
+  {
     href: '/anomalies',
     label: 'anomalies',
     icon: icon(

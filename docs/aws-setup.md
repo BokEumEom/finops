@@ -162,3 +162,21 @@ It cannot modify a resource, buy a commitment, or change a budget. Those are
 permanent non-goals, not unimplemented features — which is what keeps the
 read-only grant sustainable rather than something that erodes with the next
 feature request.
+
+## Workload optimization (optional)
+
+The Workload optimization screen reads Cost Optimization Hub, which needs an
+explicit opt-in:
+
+```bash
+aws cost-optimization-hub update-enrollment-status --status Active --region us-east-1
+```
+
+Enrolling is **free** and there is no per-request charge, unlike Cost Explorer.
+Recommendations appear within about 24 hours. Enrol in the **management account**:
+from there the Hub covers every account in the organization, and the dashboard
+needs one call rather than one per account.
+
+Until it is enrolled the screen says so, rather than showing an empty list — "no
+waste found" and "never switched on" look identical otherwise, and the second is
+the more expensive misreading.

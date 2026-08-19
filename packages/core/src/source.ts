@@ -1,5 +1,6 @@
 import type { CostColumn, DateRange, DimensionColumn, FocusQuery, FocusResultSet, Grain } from '@finops/focus'
 import type { CommitmentReport } from './commitment'
+import type { OptimizationReport } from './optimization'
 import type { Anomaly, Budget, DimensionValue } from './provider/types'
 
 /** Cost that carries a given tag key, and cost that does not. */
@@ -96,6 +97,13 @@ export interface CostSource {
    * useful screen than an error page.
    */
   commitments(range: DateRange, grain?: Grain): Promise<CommitmentReport>
+
+  /**
+   * Workload recommendations — what to stop running, rather than what to pay
+   * less for. Takes no range: a recommendation is about the estate as it is now,
+   * not about a window of history.
+   */
+  optimizations(): Promise<OptimizationReport>
 
   getMeta(): Promise<SourceMeta>
 }

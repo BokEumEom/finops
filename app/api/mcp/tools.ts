@@ -11,6 +11,8 @@ import type { CostColumn, DateRange, DimensionColumn, Grain } from '@finops/focu
 import {
   SHARED_COST_STRATEGIES,
   allocate,
+  quickWins,
+  summarizeOptimizations,
   averageRatio,
   commitmentState,
   daysUntil,
@@ -378,6 +380,54 @@ export const TOOLS = [
         unavailable: report.unavailable,
         warning: meta.isSeed
           ? 'Synthetic seed data. These commitments do not exist.'
+          : undefined,
+      })
+    },
+  },
+
+  {
+    name: 'finops_list_optimizations',
+    config: {
+      title: 'List workload optimizations',
+      description:
+        'What to stop running, rather than what to pay less for: unattached and idle resources, over-provisioned sizes, ' +
+        'and outdated generations, each with an estimated monthly saving, an implementation effort, and whether it is ' +
+        'reversible. Two things to carry into any answer built on this. First, the estimates do NOT add up — each assumes ' +
+        'the others are not taken, so never present the total as a number achievable by doing everything. Second, ' +
+        'commitment purchases are deliberately absent here because finops_list_commitments reports them; adding the two ' +
+        'totals together double-counts the same dollars.',
+      inputSchema: z.object({
+        quickWinsOnly: z
+          .boolean()
+          .optional()
+          .describe('Only low-effort, reversible items — what a team could take this week.'),
+      }),
+    },
+    handler: async (args: { quickWinsOnly?: boolean }) => {
+      const [report, meta] = await Promise.all([
+        getSource().optimizations(),
+        getSource().getMeta(),
+      ])
+
+      const summary = summarizeOptimizations(report.optimizations)
+      const items = args.quickWinsOnly ? quickWins(report.optimizations, 25) : report.optimizations
+
+      return text({
+        currency: report.currency,
+        totalMonthlySavings: summary.totalMonthlySavings,
+        resourceCount: summary.resourceCount,
+        byAction: summary.byAction,
+        quickWinMonthlySavings: quickWins(report.optimizations, 1000).reduce(
+          (sum: number, w) => sum + w.monthlySavings,
+          0,
+        ),
+        optimizations: items,
+        estimateBasis:
+          'Each saving assumes the other recommendations are not taken. Commitment purchases are ' +
+          'excluded; see finops_list_commitments for those.',
+        unavailable: report.unavailable,
+        warning: meta.isSeed
+          ? 'Synthetic seed data. These resources do not exist.'
           : undefined,
       })
     },

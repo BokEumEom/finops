@@ -103,3 +103,13 @@ export type {
   DigestPeriod,
   DigestUnitCost,
 } from './digest'
+
+export { QUICK_WIN_EFFORTS, quickWins, summarizeOptimizations } from './optimization'
+export type {
+  ActionSummary,
+  ImplementationEffort,
+  Optimization,
+  OptimizationAction,
+  OptimizationReport,
+  OptimizationSummary,
+} from './optimization'

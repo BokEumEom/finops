@@ -24,12 +24,14 @@ import {
   type ConnectionHealth,
   type CostProvider,
   type DimensionValue,
+  type OptimizationReport,
   type ProviderCapabilities,
 } from '@finops/core'
 import { assumeMemberRole, resolveHostCredentials, toProviderError } from './credentials'
 import { queryCommitmentReport } from './commitments'
 import { listCommitments } from './inventory'
 import { listPurchaseRecommendations } from './recommendations'
+import { listOptimizations } from './optimization'
 import {
   DIMENSION_BY_COLUMN,
   METRIC_BY_COLUMN,
@@ -337,6 +339,15 @@ export class AwsCostProvider implements CostProvider {
    * which are free and need permissions Cost Explorer does not — so it degrades
    * to a named gap rather than failing the whole report.
    */
+  /**
+   * Workload recommendations. Free per request, so the API budget is untouched —
+   * unlike everything Cost Explorer answers.
+   */
+  async optimizations(connection: Connection): Promise<OptimizationReport> {
+    const credentials = await this.credentialsFor(connection)
+    return listOptimizations({ ...(credentials ? { credentials } : {}) })
+  }
+
   async commitments(
     connection: Connection,
     range: DateRange,

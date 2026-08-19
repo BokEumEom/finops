@@ -20,6 +20,7 @@ import type {
 import { createStoreClient, num, str } from './client'
 import { queryCommitmentReport } from './commitments'
 import { queryTagCoverage } from './coverage'
+import { queryOptimizations } from './optimization'
 import {
   buildCostQuery,
   buildDimensionValuesQuery,
@@ -193,6 +194,10 @@ export class LibsqlCostStore implements CostStore {
    */
   async commitments(range: DateRange, grain: Grain = 'monthly') {
     return queryCommitmentReport(this.client, range, grain)
+  }
+
+  optimizations() {
+    return queryOptimizations(this.client)
   }
 
   async getMeta(): Promise<DatasetMeta> {

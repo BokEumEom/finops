@@ -16,6 +16,7 @@ import {
   type Connection,
   type CostSource,
   type CoverageReport,
+  type OptimizationReport,
   type DimensionValue,
   type SourceMeta,
   type TagCoverage,
@@ -280,6 +281,30 @@ export class AwsCostSource implements CostSource {
       ...(recommendations.length > 0
         ? { recommendations: [...recommendations].sort((a, b) => b.monthlySavings - a.monthlySavings) }
         : {}),
+      ...(unavailable[0] ? { unavailable: unavailable[0] } : {}),
+    }
+  }
+
+  /**
+   * Merged across connections.
+   *
+   * Cost Optimization Hub already aggregates the whole organization when read
+   * from the management account, so the usual case is one connection returning
+   * everything. Fanning out still merges correctly for a deployment that lists
+   * member accounts instead.
+   */
+  async optimizations(): Promise<OptimizationReport> {
+    const reports = await this.eachConnection((connection) =>
+      this.provider.optimizations(connection),
+    )
+
+    const unavailable = [...new Set(reports.map((r) => r.unavailable).filter(Boolean))]
+
+    return {
+      optimizations: reports
+        .flatMap((r) => r.optimizations)
+        .sort((a, b) => b.monthlySavings - a.monthlySavings),
+      currency: singleCurrency(reports.map((r) => r.currency)),
       ...(unavailable[0] ? { unavailable: unavailable[0] } : {}),
     }
   }

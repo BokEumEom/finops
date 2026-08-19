@@ -15,10 +15,10 @@ closes, a decision changes, or a known gap opens or closes.
 
 | | |
 | --- | --- |
-| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · M4 commitments — rate-optimization half only (§3) · M5 unit economics — minus elasticity (§3) · M7 allocation mapping — tag rules only (§3) · **M9 delivery — webhook only** (§3) |
-| **Next up** | M8 workload optimization — the largest unclaimed saving (§7) |
+| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · M4 commitments (§3) · M5 unit economics — minus elasticity (§3) · M7 allocation mapping — tag rules only (§3) · **M8 workload optimization — minus lifecycle** (§3) · M9 delivery — webhook only (§3) |
+| **Next up** | Nothing scheduled. The open choices are in §7 |
 | **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
-| **Tests** | 340 passing across 27 files |
+| **Tests** | 366 passing across 29 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
 
 ### Run it
@@ -36,7 +36,9 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
 
 ## 2. What is built and verified
 
-- **Nine screens** — Overview, Change analysis, Explorer, Allocation, Coverage,
+- **Eleven screens** — Overview, Change analysis, Explorer, Allocation, Unit
+  economics, Coverage, Budgets, Commitments, Workload optimization, Anomalies,
+  Connections. Previously listed as nine: Coverage,
   Budgets, Commitments, Anomalies, Connections. All render from either source.
 - **Change analysis** — period-over-period rate, a contribution waterfall that
   reconciles to the delta, and increase/decrease driver tables. Defaults to the
@@ -81,6 +83,15 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
   order of lines in a file. Untagged and unmapped cost are counted separately —
   one needs somebody to tag a resource, the other needs somebody to update the
   org chart, and one number for both hides which.
+- **Workload optimization (M8)** — the other half of optimization, and the half
+  this tool did not have. Cost Optimization Hub read from the management account
+  aggregates rightsizing, idle and unattached resources across the organization
+  in one free call, so nothing here touches the API budget or fans out per
+  region. Commitment purchases are dropped even though the same API returns them:
+  the Commitments screen already reports those, and adding the two screens'
+  totals would count the same dollars twice. Quick wins filter on effort and
+  reversibility, then rank by savings — a list whose first item nobody takes is
+  a list nobody reads twice.
 - **Scheduled digest (M9)** at `/api/digest` — the first thing here that reaches a
   reader who did not open it. Spend, change, material movers, in-period anomalies,
   budgets over or forecast over, and cost per unit above the breakdown because
@@ -140,8 +151,9 @@ tense and it read as shipped.
 
 | Gap | Milestone | Consequence today |
 | --- | --- | --- |
-| **Right-sizing, idle, and unattached-resource detection** | M4, unbuilt | M4 was scoped as "Optimization & commitments" and only the commitments half shipped. Waste identification — the largest single savings lever in most estates — is not in this tool at all |
-| **Recommendation lifecycle (acknowledge / snooze / dismiss)** | M4, unbuilt | Purchase recommendations are listed and forgotten; there is no record that one was considered and rejected |
+| **Recommendation lifecycle (acknowledge / snooze / dismiss)** | M8, unbuilt | The one thing in this project that genuinely needs writable state: "we looked at this and decided not to" is not derivable from anything. Recommendations are listed and forgotten, and a rejected one reappears every week looking new |
+| Cost Optimization Hub needs an explicit opt-in | M8 | Free, and effective within 24 hours. Until then the screen says it was never asked, rather than showing an empty list that reads as a clean estate |
+| The live optimization path is unverified against a real account | M8 | Every test runs against a mocked client. The adapter has never been pointed at an enrolled account |
 | No identity, roles, or audit (Basic auth stopgap only) | see §4 | One shared password is not an authorization model |
 | `getMeta` reports the currency last *observed*, not the account's | — | Every screen formats with it. A process that serves `getMeta` before any cost query still answers USD. Cost Explorer only reports a unit alongside an amount, and `getMeta` makes no billable call |
 | **Connections are env-var only** | see §5 | Adding an account needs a redeploy |
@@ -244,6 +256,13 @@ Rate optimization is genuinely covered. The other half of what M4 promised —
 right-sizing, idle and unattached resources, recommendation lifecycle — was never
 built, and §1 called the whole milestone done until 2026-08-19. Those rows are in
 §3 now.
+
+**M8 shipped (2026-08-19), minus the lifecycle.** Workload optimization was
+scoped into M4, never built, and reported as done until `fc57923`. It is built
+now: one free API, read from the management account, covering the organization.
+The acknowledge/snooze/dismiss lifecycle is the one remaining thing in this
+project that genuinely needs a writable store, and it is in §3 rather than
+implied.
 
 **M9 shipped (2026-08-19), and needed no database.** The note that it required
 the project's first writable state was wrong: a digest for a named period is a
@@ -379,6 +398,9 @@ running something rather than by reading it.
 
 | A month was compared against "the 31 days before it" | Which is one day of May plus all of June — a window nobody has a name for and nobody would recognise in a report. The seeded July digest read +6.5%; against June it is +9.8%. Months are not the same length, so a period has to name its own comparison rather than subtracting its own duration. Found by reading the rendered digest, not the code. |
 | The quietest week still listed three movers | $66, $57 and $41 against a $59,533 bill. Top-three is a rank, not a filter, so a flat week produces a confident-looking breakdown of noise — which is how a digest teaches its readers to skim past it. A mover now has to clear a share of the period total. |
+
+| Quick wins ranked by effort tier before savings | Which put a $10 very-low-effort item above a $5,000 low-effort one. Effort is the filter, not the sort: everything past the filter is already quick, and among quick things the useful order is what they are worth. The seeded page listed ten Delete rows before the change and a mix of Delete, Stop and Rightsize after it. |
+| The same IAM block, pasted into two templates at two indentations | `cfn-lint` refused the second file outright. The templates nest their policy statements differently, and a patch written against one is not valid in the other — which is the entire reason that check runs on every file rather than on a representative one. |
 
 **Found by reading, not by running.** The five above came from checking this
 codebase against two outside accounts of FinOps practice — [우아한형제들](https://techblog.woowahan.com/22855/)

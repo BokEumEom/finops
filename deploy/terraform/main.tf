@@ -101,6 +101,12 @@ data "aws_iam_policy_document" "cost_read" {
       "ce:GetSavingsPlansPurchaseRecommendation",
       "ce:GetReservationPurchaseRecommendation",
       "ce:ListCostCategoryDefinitions",
+      # Workload optimization (M8). Free per request, and aggregated across the
+      # organization when read from the management account.
+      "cost-optimization-hub:ListRecommendations",
+      "cost-optimization-hub:GetRecommendation",
+      "cost-optimization-hub:ListEnrollmentStatuses",
+      "cost-optimization-hub:ListRecommendationSummaries",
     ]
     resources = ["*"]
   }
