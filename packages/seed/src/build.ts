@@ -7,7 +7,7 @@
  * invocation. Shipping it inside the build artifact is what makes the
  * screens-first phase deployable at all.
  */
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -21,9 +21,19 @@ import {
   truncate,
 } from '@finops/store'
 import { generateDataset } from './generate'
+import { toMetricsCsv } from './metrics'
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const DB_PATH = resolve(REPO_ROOT, 'data/finops.db')
+
+/**
+ * Business volume ships as a CSV, not as a table in the seed database.
+ *
+ * It is read by the same code path an operator's own file goes through, so the
+ * demo exercises the real ingestion rather than a special case that only works
+ * for seeded data. If the parser breaks, the demo breaks — which is the point.
+ */
+const METRICS_PATH = resolve(REPO_ROOT, 'data/metrics.csv')
 
 async function main(): Promise<void> {
   const startedAt = performance.now()
@@ -63,6 +73,8 @@ async function main(): Promise<void> {
     client.close()
   }
 
+  await writeFile(METRICS_PATH, toMetricsCsv(dataset.metrics), 'utf8')
+
   const elapsed = ((performance.now() - startedAt) / 1000).toFixed(1)
   console.info(
     `Wrote ${dataset.rows.length.toLocaleString()} charges, ` +
@@ -70,6 +82,7 @@ async function main(): Promise<void> {
       `${dataset.commitments.length} commitments ` +
       `to ${DB_PATH} in ${elapsed}s (${dataset.meta.startDate} → ${dataset.meta.endDate})`,
   )
+  console.info(`Wrote ${dataset.metrics.length.toLocaleString()} business-metric rows to ${METRICS_PATH}`)
 }
 
 main().catch((error: unknown) => {

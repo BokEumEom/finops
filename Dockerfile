@@ -54,6 +54,14 @@ RUN if [ -f data/finops.db ]; then \
       mkdir -p .next/standalone/data && cp data/finops.db .next/standalone/data/; \
     fi
 
+# The demo's business volume, for the unit economics screen. Same reasoning, and
+# the same "only if the seed ran" guard: a provider-configured build has none,
+# and that screen then says how to supply one. A live deployment mounts its own
+# over this path, or points FINOPS_METRICS_PATH somewhere else.
+RUN if [ -f data/metrics.csv ]; then \
+      mkdir -p .next/standalone/data && cp data/metrics.csv .next/standalone/data/; \
+    fi
+
 # --- runner -----------------------------------------------------------------
 # Node rather than Bun: `output: 'standalone'` emits a Node server, and the
 # runtime image should carry no build tooling.

@@ -50,7 +50,14 @@ describe('dictionaries', () => {
     //   columns.SkuId  a spec term
     //   filtersExtra.topN  "Top N" is what Korean cost reports write, including
     //                      the reference this dashboard was built against
-    const sharedByDesign = new Set(['nav.brand', 'columns.SkuId', 'filtersExtra.topN'])
+    //   unitEconomics.setupExample  literal CSV the operator copies. Translating
+    //                      the header row would produce a file the parser rejects.
+    const sharedByDesign = new Set([
+      'nav.brand',
+      'columns.SkuId',
+      'filtersExtra.topN',
+      'unitEconomics.setupExample',
+    ])
 
     const untranslated = enEntries
       .filter(([key, value]) => typeof value === 'string' && !sharedByDesign.has(key))

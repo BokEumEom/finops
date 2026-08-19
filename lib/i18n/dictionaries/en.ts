@@ -25,6 +25,7 @@ export const en = {
     explorer: 'Explorer',
     changes: 'Change analysis',
     allocation: 'Allocation',
+    unitEconomics: 'Unit economics',
     coverage: 'Tag coverage',
     budgets: 'Budgets',
     commitments: 'Commitments',
@@ -471,6 +472,47 @@ export const en = {
     never1: 'Request a write permission of any kind.',
     never2: 'Modify a cloud resource. Recommendations are surfaced; acting stays with you.',
     never3: 'Purchase or modify a commitment.',
+  },
+
+  unitEconomics: {
+    title: 'Unit economics',
+    description:
+      'What it costs to serve one unit of business output. Absolute spend rising says nothing on its own — a bill that grows with the business is working as intended. Cost per unit separates the two: it rises only when the estate got less efficient at doing the same thing.',
+    metric: 'Metric',
+    costPerUnit: (unit: string) => `Cost per ${unit}`,
+    latestComplete: 'Latest complete period',
+    latestCompleteFoot: (period: string) => `${period} · partial periods excluded`,
+    volume: (unit: string) => `${unit} volume`,
+    volumeFoot: 'business output over the selected range',
+    spend: 'Total spend',
+    spendFoot: 'the numerator, unchanged from every other screen',
+    efficiency: 'Change vs previous period',
+    efficiencyBetter: 'cheaper per unit',
+    efficiencyWorse: 'more expensive per unit',
+    efficiencyFlat: 'unchanged',
+    trendTitle: (unit: string) => `Cost per ${unit} over time`,
+    trendSub:
+      'Spend and volume are drawn together so a rise in one can be read against the other. A period the metric does not fully cover is marked and left out of the comparison.',
+    tableTitle: 'By period',
+    colPeriod: 'Period',
+    colCost: 'Cost',
+    colVolume: 'Volume',
+    colPerUnit: 'Per unit',
+    colChange: 'Change',
+    partial: 'partial',
+    partialTitle: (covered: number, expected: number) =>
+      `The metric covers ${covered} of ${expected} days in this period, so the ratio would divide a full period of cost by part of its volume.`,
+    noData: 'No business metrics are configured.',
+    setupTitle: 'How to add one',
+    setupBody:
+      'Write a CSV with one row per metric per day and point FINOPS_METRICS_PATH at it. Any GROUP BY produces this shape directly.',
+    setupExample:
+      'metric,unit,aggregation,date,value\norders,order,sum,2026-08-01,12034\nrequests,request,sum,2026-08-01,573118',
+    setupAggregation:
+      'aggregation is sum for a flow (orders, requests) and average for a stock (active users, provisioned seats). Summing a stock counts the same population once per day and reports a cost per unit roughly a month too low, on a chart that looks entirely normal.',
+    malformed: 'The metrics file could not be read.',
+    noOverlap:
+      'The metrics file covers no day in the selected range. Widen the range, or check the dates in the file.',
   },
 
   notices: {

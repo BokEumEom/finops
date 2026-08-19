@@ -3,6 +3,7 @@ import { ACCOUNTS, ANOMALIES, TEAMS } from './catalog'
 import { addDays, eachDay, startOfMonth, startOfNextMonth, toIsoDate } from './dates'
 import { createRng } from './random'
 import { END_ANCHOR, buildSeries, dailyCost, toCharges } from './series'
+import { buildBusinessMetrics, type SeedMetricRow } from './metrics'
 
 export interface SeedBudget {
   readonly id: string
@@ -44,6 +45,7 @@ export interface Dataset {
   readonly budgets: readonly SeedBudget[]
   readonly anomalies: readonly SeedAnomalyRecord[]
   readonly commitments: readonly SeedCommitment[]
+  readonly metrics: readonly SeedMetricRow[]
   readonly meta: {
     readonly seed: number
     readonly startDate: string
@@ -103,6 +105,7 @@ export function generateDataset(options: GenerateOptions = {}): Dataset {
     budgets: buildBudgets(rows),
     anomalies: buildAnomalyRecords(end),
     commitments: buildCommitments(end, monthlyCommitted(commitmentByAccountDay, days.length)),
+    metrics: buildBusinessMetrics(rows, rng),
     meta: {
       seed,
       startDate: toIsoDate(start),

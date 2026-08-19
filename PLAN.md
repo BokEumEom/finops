@@ -39,7 +39,7 @@ for this design, and each one contradicts how a naive cost dashboard gets built:
 | Finding | What it changes here |
 | --- | --- |
 | **Net Amortized cost — not Unblended — is the correct allocation basis.** Unblended misattributes every RI/SP-covered instance; Net Amortized spreads commitment discounts onto the services that benefited and includes EDP discounts. | FOCUS `EffectiveCost` is our **default metric**, with `BilledCost` available as an explicit toggle. Getting this wrong makes every allocation number wrong. |
-| **Unit economics beat absolute cost targets.** Cost per order, cost per request, and cloud spend ÷ revenue motivate engineers; "cut 10%" does not. | **Not built.** Scoped as M5. It needs a business-metric input, so it gets its own design. |
+| **Unit economics beat absolute cost targets.** Cost per order, cost per request, and cloud spend ÷ revenue motivate engineers; "cut 10%" does not. | **Built** (M5). Volume arrives as a CSV, cost per unit is charted against spend, and a period the metric does not fully cover is marked rather than divided. Elasticity — the hourly correlation — is not built. |
 | **Org hierarchy belongs in a CMDB, not in resource tags.** They tag Service/Role/Zone and join to organizational data separately, because tags drift and orgs reorganize. | **Not built.** Allocation currently groups on the raw tag value — the exact failure mode described. Scoped as M7 (§6.6). |
 | **CUR lags ~3 days; they built ~10-minute anomaly detection by polling APIs directly.** | Independent confirmation of the two-plane design: a live API plane is not a convenience, it is the only way anomaly detection is useful. |
 
@@ -48,9 +48,9 @@ is the Coverage screen's target, and their framing — *make cost visible to eng
 the way an electricity meter changes household behaviour* — is the product's north star.
 
 **Scorecard, so this section is not mistaken for a description of the software.**
-Two of the four findings are implemented (effective cost as the default metric;
-the live plane, which exists because the export lags three days). Two are not
-(unit economics; the mapping layer). Their commitment-benefit redistribution
+Three of the four findings are implemented (effective cost as the default metric;
+the live plane, which exists because the export lags three days; unit economics,
+minus elasticity). One is not: the mapping layer. Their commitment-benefit redistribution
 across teams — "Woowa Custom cost" — is also unbuilt and is a different mechanism
 from the shared-cost strategies that ship today.
 
@@ -507,14 +507,40 @@ currently surfaces none of it.
 - Recommendation lifecycle: acknowledge / snooze / dismiss with an audit trail.
 - Decide whether to bridge to the awslabs MCP server or implement directly.
 
-### M5 — Unit economics (2 weeks)
+### M5 — Unit economics — *partially shipped*
 
 The differentiator, and the reason this is a FinOps tool rather than a cost viewer.
 
-- Business-metric ingestion (orders, requests, revenue) via API or CSV.
+Shipped:
+
+- Business-metric ingestion via CSV (`lib/business-metrics.ts`), long format, validated.
+  Not via API: a write endpoint on a dashboard with no authorization model is a way
+  to make every efficiency KPI say whatever the caller wants.
 - Cost-per-unit trends alongside spend, so growth-driven increases read as healthy.
-- Elasticity: does resource scaling actually track traffic?
-- Scheduled digests (weekly/monthly) and anomaly alerts to Slack/webhook.
+- Coverage checking, so a period the metric only partly covers is marked rather than
+  divided — the failure that makes this screen worse than not having it.
+
+Not shipped:
+
+- **Elasticity** — does resource scaling track traffic? Needs hourly cost. Cost
+  Explorer exposes hourly only for the last 14 days and this adapter declares
+  `grains: ['daily','monthly']`, so a rolling window is reachable and a long
+  history is not without a FOCUS export.
+- **Scheduled digests and alerts** to email/Slack/webhook. Tracked as M9; it is
+  a delivery mechanism rather than a metric, and nothing here pushes anything yet.
+- **Revenue** as a metric. The format supports it; nothing validates that a
+  currency-valued metric is not being divided by a currency-valued cost.
+
+### M9 — Delivery (1 week)
+
+Nothing in this tool pushes anything. Both practitioner accounts it was checked
+against name scheduled reporting as the mechanism that actually changed
+behaviour — a dashboard is opened by people who already care.
+
+- Weekly/monthly digest per team: spend, change, top movers, a link to the view.
+- Anomaly notifications, routed by the same owner mapping M7 introduces.
+- Email and webhook. Requires the first writable state in the project (send
+  history, thresholds), which is what makes it a milestone rather than a patch.
 
 ### M6 — Azure adapter (2 weeks) — *the extensibility proof*
 

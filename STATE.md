@@ -15,10 +15,10 @@ closes, a decision changes, or a known gap opens or closes.
 
 | | |
 | --- | --- |
-| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · **M4 commitments — the rate-optimization half only** (§3) |
-| **Next up** | M5 unit economics — see §7 |
+| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · M4 commitments — rate-optimization half only (§3) · **M5 unit economics — minus elasticity** (§3) |
+| **Next up** | M7 allocation mapping, or M9 delivery — see §7 |
 | **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
-| **Tests** | 223 passing across 20 files |
+| **Tests** | 259 passing across 22 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
 
 ### Run it
@@ -65,6 +65,13 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
   utilization on one shared percentage axis, and the two losses reported
   separately and never netted. Non-renewal impact is the *discount* that stops,
   apportioned by commitment size and labelled as an estimate.
+- **Unit economics (M5)** — cost per order, per request, per whatever the operator
+  measures. Volume arrives as a CSV rather than a write API: a POST that sets the
+  denominator of every efficiency KPI, on a dashboard with no authorization model,
+  is a way to make the numbers say anything. A period the metric only partly
+  covers is marked and excluded from the headline rather than divided — business
+  metrics lag cost, and dividing a full month of spend by two-thirds of its orders
+  reports an efficiency collapse that never happened.
 - **MCP server** at `/api/mcp` — 9 provider-agnostic tools, 2 resources, 2 prompts.
 - **Deploy templates** — CloudFormation (hub + member roles), Terraform module,
   both clean under `cfn-lint` / `terraform validate`.
@@ -124,7 +131,9 @@ tense and it read as shipped.
 | **Connections are env-var only** | see §5 | Adding an account needs a redeploy |
 | Allocation mapping layer (tag → entity → effective-dated org) | M7 | A team rename silently rewrites history |
 | Commitment-benefit redistribution across teams | M7 | Distinct from the shared-cost strategies that ship |
-| Unit economics (cost per order / request / revenue) | M5 | The metric practitioners say actually motivates engineers |
+| Elasticity — does scaling track traffic? | M5, unbuilt | Needs hourly cost. Cost Explorer keeps hourly for 14 days and this adapter declares daily/monthly only |
+| Scheduled digests and alerts (email / Slack / webhook) | M9 | Nothing here pushes anything. Both practitioner accounts name this as what changed behaviour |
+| Metric `unit` and `label` are rendered as written | — | They come from the operator's CSV, so the dictionary cannot translate them: the seeded demo shows "order 1건당 비용" on a Korean page. Documented in `.env.example` as "write them in the language your team reads" |
 | Resource-level detail beyond 14 days | M3 | Coverage screen reports it as unavailable rather than empty |
 | `provider-conformance` suite | M6 | Deferred until Azure exists to test against |
 | Elasticity metrics | — | Only a seed-generator parameter, no screen |
@@ -224,6 +233,11 @@ long-lived hosts, the adapter never reading currency, and a flat cache TTL on
 immutable periods. All three are in §9. Multi-account documentation now leads
 with the payer-account read, because listing member accounts multiplies every
 query and the docs previously presented that as the way to do it.
+
+**M5 shipped, minus elasticity (2026-08-19).** Cost per unit is charted against
+spend, volume comes from a CSV that the seeded demo also writes so the demo runs
+the real ingestion path, and short periods are marked rather than divided.
+Elasticity needs hourly cost and stays in §3.
 
 Nothing remaining has a date. The open choices, in the order I would take them:
 
@@ -329,6 +343,8 @@ running something rather than by reading it.
 | The adapter never read the currency Cost Explorer returned | `currency: 'USD'`, hardcoded, while `Unit` sat unread in every response cell. Every screen formats with what the source reports, so a KRW account rendered ₩1,000,000 as "$1,000,000" — wrong by three orders of magnitude, with nothing on screen to suggest it. Invisible because every account this was ever pointed at bills in USD. |
 | Merging accounts summed across currencies and labelled it with the first one | `results[0]?.currency` on a fan-out. A KRW subsidiary merged with a USD parent produced a figure that was neither, under one of their symbols. It refuses now: there is no FX rate here and inventing one puts a made-up number where a real one is expected. |
 | Every answer was cached for three hours, including ones that cannot change | A closed billing period is immutable, and the queries reaching furthest back are also the widest — the six-month default Overview, year-over-year comparisons. They were paying $0.01 a request to re-derive June, eight times a day, forever. TTL is tiered by how settled the period is now. The cache is the primary cost control, so a flat TTL was the largest avoidable line in the bill. |
+
+| A unit rate formatted as a bill rounded away to nothing | Cost per order is $0.4356 and cost per request is sub-thousandth; `formatCurrency` snaps anything under half a cent to zero and writes whole dollars above ten. The headline read "$0.01" and the chart axis drew five ticks all reading "$0". Every money formatter here is deliberately tuned for bill-sized figures — correct, and exactly wrong two orders of magnitude down. Unit economics is the first screen whose numbers live there, and the only way to see it was to render the page. |
 
 **Found by reading, not by running.** The five above came from checking this
 codebase against two outside accounts of FinOps practice — [우아한형제들](https://techblog.woowahan.com/22855/)

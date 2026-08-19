@@ -32,12 +32,21 @@ export function MultiLine({
   currency,
   grain,
   height = DEFAULT_FRAME.height,
+  valueKind = 'amount',
 }: {
   data: readonly StackDatum[]
   series: readonly SeriesDef[]
   currency: string
   grain: 'daily' | 'monthly'
   height?: number
+  /**
+   * Whether the values are bill-sized amounts or unit rates.
+   *
+   * A rate is routinely sub-cent, and the amount formatter rounds it to "$0.01".
+   * The axis already picks its precision from the maximum; the crosshair readout
+   * has to be told, because one point carries no scale of its own.
+   */
+  valueKind?: 'amount' | 'rate'
 }) {
   const fmt = useFormatters(currency)
   const { t } = useLocale()
@@ -244,7 +253,11 @@ export function MultiLine({
                   <span className="swatch" style={{ background: s.color }} aria-hidden />
                   {s.key}
                 </span>
-                <span>{fmt.currency(active.values[s.key] ?? 0)}</span>
+                <span>
+                  {valueKind === 'rate'
+                    ? fmt.unitCost(active.values[s.key] ?? 0)
+                    : fmt.currency(active.values[s.key] ?? 0)}
+                </span>
               </div>
             ))}
         </div>

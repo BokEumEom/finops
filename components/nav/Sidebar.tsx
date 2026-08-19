@@ -77,6 +77,19 @@ const ANALYSE: readonly NavItem[] = [
       </>,
     ),
   },
+  {
+    href: '/unit-economics',
+    label: 'unitEconomics',
+    icon: icon(
+      <>
+        <path d="M2 13.5h12" />
+        <path d="M3.5 11V6" />
+        <path d="M7 11V3.5" />
+        <path d="M10.5 11V8" />
+        <path d="M2 2.5l3 1.5" />
+      </>,
+    ),
+  },
 ]
 
 const GOVERN: readonly NavItem[] = [

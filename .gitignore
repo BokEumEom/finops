@@ -10,9 +10,12 @@ next-env.d.ts
 dist
 *.tsbuildinfo
 
-# Generated seed database — rebuilt by `bun run seed`
+# Generated seed dataset — rebuilt by `bun run seed`
 data/*.db
 data/*.db-journal
+# The demo's business volume, derived from the generated charges. An operator's
+# own metrics file goes to the same path and is equally not ours to commit.
+data/metrics.csv
 
 # Env / secrets
 .env

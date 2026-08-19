@@ -70,3 +70,14 @@ export type {
   TagGroupRow,
   UncoveredResource,
 } from './source'
+
+export { unitEconomics } from './unit-economics'
+export type {
+  BusinessMetric,
+  BusinessMetricPoint,
+  MetricAggregation,
+  PeriodCost,
+  UnitEconomicsOptions,
+  UnitEconomicsPeriod,
+  UnitEconomicsReport,
+} from './unit-economics'

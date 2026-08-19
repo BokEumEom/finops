@@ -30,6 +30,7 @@ export const ko: Dictionary = {
     explorer: '탐색',
     changes: '증감 분석',
     allocation: '비용 배분',
+    unitEconomics: '단위 경제성',
     coverage: '태그 커버리지',
     budgets: '예산',
     commitments: '약정',
@@ -471,6 +472,47 @@ export const ko: Dictionary = {
     never1: '어떤 종류의 쓰기 권한도 요청하지 않습니다.',
     never2: '클라우드 리소스를 변경하지 않습니다. 권고는 제시하되, 실행은 사용자의 몫입니다.',
     never3: '약정을 구매하거나 변경하지 않습니다.',
+  },
+
+  unitEconomics: {
+    title: '단위 경제성',
+    description:
+      '비즈니스 산출물 한 건을 처리하는 데 드는 비용입니다. 총액이 올랐다는 사실만으로는 아무것도 알 수 없습니다 — 사업이 커져서 늘어난 청구서는 정상입니다. 단위당 비용은 그 둘을 갈라놓습니다. 같은 일을 하는 데 더 비효율적이 되었을 때만 올라갑니다.',
+    metric: '지표',
+    costPerUnit: (unit: string) => `${unit} 1건당 비용`,
+    latestComplete: '최근 완전 기간',
+    latestCompleteFoot: (period: string) => `${period} · 불완전 기간 제외`,
+    volume: (unit: string) => `${unit} 건수`,
+    volumeFoot: '선택한 기간의 비즈니스 산출량',
+    spend: '총 비용',
+    spendFoot: '분자 — 다른 화면과 동일한 값',
+    efficiency: '직전 기간 대비',
+    efficiencyBetter: '단위당 비용 감소',
+    efficiencyWorse: '단위당 비용 증가',
+    efficiencyFlat: '변화 없음',
+    trendTitle: (unit: string) => `${unit} 1건당 비용 추이`,
+    trendSub:
+      '비용과 건수를 함께 그려 한쪽의 증가를 다른 쪽과 견주어 읽을 수 있게 했습니다. 지표가 다 채우지 못한 기간은 표시하고 비교에서 제외합니다.',
+    tableTitle: '기간별',
+    colPeriod: '기간',
+    colCost: '비용',
+    colVolume: '건수',
+    colPerUnit: '단위당',
+    colChange: '증감',
+    partial: '불완전',
+    partialTitle: (covered: number, expected: number) =>
+      `이 기간 ${expected}일 중 ${covered}일만 지표가 있습니다. 그대로 나누면 기간 전체의 비용을 일부 건수로 나누게 됩니다.`,
+    noData: '비즈니스 지표가 설정되지 않았습니다.',
+    setupTitle: '추가하는 방법',
+    setupBody:
+      '지표별·일자별로 한 행씩 담은 CSV를 만들고 FINOPS_METRICS_PATH로 경로를 지정하세요. GROUP BY 결과가 그대로 이 형태입니다.',
+    setupExample:
+      'metric,unit,aggregation,date,value\norders,order,sum,2026-08-01,12034\nrequests,request,sum,2026-08-01,573118',
+    setupAggregation:
+      'aggregation은 유량(주문, 요청)이면 sum, 저량(활성 사용자, 할당 좌석)이면 average입니다. 저량을 합산하면 같은 모집단을 하루에 한 번씩 세어 단위당 비용이 약 한 달 배수만큼 낮게 나오며, 차트는 전혀 이상해 보이지 않습니다.',
+    malformed: '지표 파일을 읽을 수 없습니다.',
+    noOverlap:
+      '선택한 기간에 해당하는 지표 데이터가 없습니다. 기간을 넓히거나 파일의 날짜를 확인하세요.',
   },
 
   notices: {

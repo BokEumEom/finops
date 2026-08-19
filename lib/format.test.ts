@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createAxisFormatter,
   formatCurrency,
+  formatUnitCost,
   formatCurrencyCompact,
   formatPercent,
   formatSignedPercent,
@@ -76,5 +77,66 @@ describe('createAxisFormatter', () => {
     // Full figures stop fitting the gutter. `$1.0M` beside `$1.5M`, never `$1M`.
     const label = createAxisFormatter(2_000_000)
     expect(ticksFor(1_900_000).map(label)).toEqual(['$0.0', '$500.0K', '$1.0M', '$1.5M', '$2.0M'])
+  })
+})
+
+/**
+ * A unit rate is not a bill, and formatting it like one erases it.
+ *
+ * Cost per order, per request, per GB — these are routinely sub-cent, and every
+ * money formatter in this file is deliberately tuned for bill-sized figures.
+ * Handing $0.0108 to `formatCurrency` gives "$0.01"; handing an axis a maximum
+ * of 0.011 gave five ticks all reading "$0". Found by rendering the unit
+ * economics screen, which is the first view whose numbers live down here.
+ */
+describe('formatUnitCost', () => {
+  it('keeps four decimals for a sub-cent rate', () => {
+    expect(formatUnitCost(0.0108)).toBe('$0.0108')
+  })
+
+  it('goes further for a rate that is sub-thousandth, as cost per request is', () => {
+    expect(formatUnitCost(0.000523)).toBe('$0.000523')
+  })
+
+  it('does not round a real rate away to zero', () => {
+    expect(formatUnitCost(0.0004)).not.toBe('$0.00')
+    expect(formatUnitCost(0.0004)).not.toBe('$0')
+  })
+
+  it('formats an ordinary rate the way money is normally written', () => {
+    expect(formatUnitCost(1.5)).toBe('$1.50')
+    expect(formatUnitCost(12.5)).toBe('$12.50')
+  })
+
+  it('renders an exact zero plainly rather than as $0.000000', () => {
+    expect(formatUnitCost(0)).toBe('$0.00')
+  })
+
+  it('keeps the narrow symbol in Korean, like every other figure here', () => {
+    expect(formatUnitCost(0.0108, 'USD', 'ko')).toContain('$')
+    expect(formatUnitCost(0.0108, 'USD', 'ko')).not.toContain('US$')
+  })
+})
+
+describe('createAxisFormatter on small magnitudes', () => {
+  it('does not collapse every tick to $0', () => {
+    const format = createAxisFormatter(0.012)
+    const ticks = ticksFor(0.012).map(format)
+
+    expect(new Set(ticks).size).toBe(ticks.length)
+    expect(ticks.filter((t) => t === '$0')).toHaveLength(0)
+  })
+
+  it('still writes whole dollars for a bill-sized axis', () => {
+    const format = createAxisFormatter(10_000)
+
+    expect(format(7500)).toBe('$7,500')
+  })
+
+  it('uses one decimal count for the whole axis, small or large', () => {
+    const decimals = (s: string) => (s.split('.')[1] ?? '').length
+    const ticks = ticksFor(0.012).map(createAxisFormatter(0.012)).filter((t) => t !== '$0.00')
+
+    expect(new Set(ticks.map(decimals)).size).toBe(1)
   })
 })

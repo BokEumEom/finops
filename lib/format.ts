@@ -79,6 +79,57 @@ export function formatCurrency(value: number, currency = 'USD', locale: Locale =
     : formatter(WHOLE, locale, currency, { maximumFractionDigits: 0 }).format(amount)
 }
 
+/**
+ * Decimal places that keep a small figure legible.
+ *
+ * Not significant-digit rounding: every tick on one axis, and every row in one
+ * column, has to use the *same* count or they stop being comparable — which is
+ * the lesson `createAxisFormatter` already records for units.
+ */
+function digitsForMagnitude(magnitude: number): number {
+  if (magnitude >= 10) return 2
+  if (magnitude >= 1) return 2
+  if (magnitude >= 0.01) return 4
+  return 6
+}
+
+/** One cache per decimal count, for the same reason the others are separate. */
+const RATE_CACHES = new Map<number, Cache>()
+
+function rateCache(digits: number): Cache {
+  const existing = RATE_CACHES.get(digits)
+  if (existing) return existing
+  const created: Cache = new Map()
+  RATE_CACHES.set(digits, created)
+  return created
+}
+
+/**
+ * A rate, not a bill: `$0.0108` per order, `$0.000523` per request.
+ *
+ * Every other money formatter here is tuned for bill-sized figures — whole
+ * dollars above ten, cents below, and anything under half a cent snapped to zero
+ * so `-$0` cannot appear. That is right for a $250,000 estate and it erases a
+ * unit cost, which lives two to four orders of magnitude further down and is
+ * *supposed* to. `formatCurrency(0.0108)` returns "$0.01", which is the figure
+ * rounded to nothing at exactly the precision the reader came for.
+ *
+ * Separate function rather than a wider `formatCurrency`, because the two answer
+ * different questions and the bill-sized rounding is deliberate.
+ */
+export function formatUnitCost(
+  value: number,
+  currency = 'USD',
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const digits = value === 0 ? 2 : digitsForMagnitude(Math.abs(value))
+
+  return formatter(rateCache(digits), locale, currency, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(value)
+}
+
 /** `$4.2M` / `$420만` — axis ticks and dense tables where the full figure will not fit. */
 export function formatCurrencyCompact(
   value: number,
@@ -174,6 +225,20 @@ export function createAxisFormatter(
   currency = 'USD',
   locale: Locale = DEFAULT_LOCALE,
 ): (value: number) => string {
+  // Below a dollar, whole-dollar ticks all read "$0" — five identical labels on
+  // an axis whose only job is to give the bars a magnitude. A unit-cost chart
+  // lives entirely down here, so the decimal count comes from the maximum, once,
+  // exactly as the unit does above a million.
+  if (max < 1) {
+    const digits = digitsForMagnitude(max)
+    const rate = formatter(rateCache(digits), locale, currency, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    })
+    // Epsilon scales with the axis: a fixed 0.5 would snap every tick to zero.
+    return (value) => rate.format(denormalize(value, 0.5 * 10 ** -digits))
+  }
+
   if (max < AXIS_COMPACT_THRESHOLD) {
     const whole = formatter(WHOLE, locale, currency, { maximumFractionDigits: 0 })
     return (value) => whole.format(denormalize(value, 0.5))
@@ -201,6 +266,8 @@ export interface Formatters {
   readonly locale: Locale
   readonly currencyCode: string
   currency(value: number): string
+  /** A rate rather than a bill — cost per order, per request. Keeps sub-cent precision. */
+  unitCost(value: number): string
   compact(value: number): string
   /** Bind once per axis from its maximum, then use for every tick on it. */
   axis(max: number): (value: number) => string
@@ -218,6 +285,7 @@ export function createFormatters(locale: Locale, currencyCode = 'USD'): Formatte
     locale,
     currencyCode,
     currency: (value) => formatCurrency(value, currencyCode, locale),
+    unitCost: (value) => formatUnitCost(value, currencyCode, locale),
     compact: (value) => formatCurrencyCompact(value, currencyCode, locale),
     axis: (max) => createAxisFormatter(max, currencyCode, locale),
     percent: (ratio, digits) => formatPercent(ratio, digits),
