@@ -80,8 +80,12 @@ would otherwise allow.
 SQLite file is read-only and lives inside the build artifact.
 
 **The cache is per instance.** Cost Explorer bills per paginated request, and a
-cold instance pays again. `FINOPS_API_BUDGET_USD` is a ceiling per instance, not
-per deployment.
+cold instance pays again. `FINOPS_API_BUDGET_USD` is a ceiling per instance per
+24-hour window, not per deployment.
+
+Cache lifetime tracks how settled the period is — fifteen minutes at the
+freshness edge, three hours for the current and previous month, a week for
+anything older, since a closed billing period cannot change.
 
 ## Troubleshooting
 
@@ -90,6 +94,6 @@ per deployment.
 | Still shows synthetic data | No provider variable is set, or the accounts JSON failed to parse. The Connections page prints the exact reason. |
 | `The federated identity token expired or was rejected` | The `sub` condition does not match. Check the project name and environment — a preview deployment cannot assume a role pinned to `production`. |
 | `Access denied assuming the hub role` | The trust policy does not name this deployment's identity. Check the team slug in both the issuer URL and the condition keys. |
-| `budget_exceeded` | The per-instance ceiling was hit. Narrow the range, or raise `FINOPS_API_BUDGET_USD`. |
+| `budget_exceeded` | The per-instance ceiling for the current 24-hour window was hit. It resets on its own; to act now, narrow the range, group by fewer dimensions, or raise `FINOPS_API_BUDGET_USD`. If it recurs, check whether `FINOPS_AWS_ACCOUNTS` is multiplying every query — see [aws.md](aws.md#multi-account). |
 
 More in [../aws-setup.md](../aws-setup.md#troubleshooting).

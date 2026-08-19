@@ -7,7 +7,7 @@ Keep it honest even when that is unflattering: the value of this file is that it
 can be trusted without re-reading the code. Update it whenever a milestone
 closes, a decision changes, or a known gap opens or closes.
 
-**Last updated:** 2026-08-18 · commit `460b910`+
+**Last updated:** 2026-08-19 · commit `5be7fcd`+
 
 ---
 
@@ -15,10 +15,10 @@ closes, a decision changes, or a known gap opens or closes.
 
 | | |
 | --- | --- |
-| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · **M4 commitments** |
-| **Next up** | Overview redesign, or M5/M7 — nothing left has a date (see §7) |
+| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · **M4 commitments — the rate-optimization half only** (§3) |
+| **Next up** | M5 unit economics — see §7 |
 | **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
-| **Tests** | 167 passing across 15 files |
+| **Tests** | 223 passing across 20 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
 
 ### Run it
@@ -117,7 +117,10 @@ tense and it read as shipped.
 
 | Gap | Milestone | Consequence today |
 | --- | --- | --- |
+| **Right-sizing, idle, and unattached-resource detection** | M4, unbuilt | M4 was scoped as "Optimization & commitments" and only the commitments half shipped. Waste identification — the largest single savings lever in most estates — is not in this tool at all |
+| **Recommendation lifecycle (acknowledge / snooze / dismiss)** | M4, unbuilt | Purchase recommendations are listed and forgotten; there is no record that one was considered and rejected |
 | No identity, roles, or audit (Basic auth stopgap only) | see §4 | One shared password is not an authorization model |
+| `getMeta` reports the currency last *observed*, not the account's | — | Every screen formats with it. A process that serves `getMeta` before any cost query still answers USD. Cost Explorer only reports a unit alongside an amount, and `getMeta` makes no billable call |
 | **Connections are env-var only** | see §5 | Adding an account needs a redeploy |
 | Allocation mapping layer (tag → entity → effective-dated org) | M7 | A team rename silently rewrites history |
 | Commitment-benefit redistribution across teams | M7 | Distinct from the shared-cost strategies that ship |
@@ -208,10 +211,19 @@ authentication to protect the screen that edits them.
 
 ## 7. Next action, and why
 
-**M4 is done.** The 2026-09-08 expiry in account 571279452153 now has a screen,
-an MCP tool, and an Overview tile counting down to it. Pointing the dashboard at
-that account will show the cliff — that has not been done yet, because doing so
-costs Cost Explorer requests and the account holder should choose when.
+**M4 shipped its commitments half.** The 2026-09-08 expiry in account
+571279452153 has a screen, an MCP tool, and an Overview tile counting down to it.
+Rate optimization is genuinely covered. The other half of what M4 promised —
+right-sizing, idle and unattached resources, recommendation lifecycle — was never
+built, and §1 called the whole milestone done until 2026-08-19. Those rows are in
+§3 now.
+
+**Phase 0 is done (2026-08-19).** Three defects that only appear at a larger
+estate than this was verified against: the API budget ratcheting shut on
+long-lived hosts, the adapter never reading currency, and a flat cache TTL on
+immutable periods. All three are in §9. Multi-account documentation now leads
+with the payer-account read, because listing member accounts multiplies every
+query and the docs previously presented that as the way to do it.
 
 Nothing remaining has a date. The open choices, in the order I would take them:
 
@@ -313,6 +325,17 @@ running something rather than by reading it.
 | "분석 대상" rendered one character per line | Korean breaks at any syllable by default, so a label squeezed into a narrow flex slot became a four-row column of glyphs rather than wrapping or overflowing. Same root cause as the segmented controls, in a place `word-break: keep-all` on the page did not reach. |
 | The deep-dive section named itself after the largest service | Which against the real account is CloudWatch — not eligible for a Savings Plan at all, under a heading reading "commitment deep dive". The reference report says "RDS · 약정 심층 분석" because RDS was that estate's driver; that is a fact about the estate, not something a heading can derive. |
 | Chart chrome was hardcoded English | "Table view", "Period", "Total", "No charges in this period" sat inside client components that already had the dictionary in scope. Visible on every Korean screen, in the disclosure that exists so the numbers are reachable without colour. |
+| The API budget was a one-way ratchet on any long-lived host | `createApiBudget` counted for the life of the process and `lib/source.ts` holds the source in a module singleton. On Vercel that is invisible — instances recycle, so it behaves as the per-render guard it was designed as. On ECS one task reached $2, then refused every live query until somebody restarted it, with nothing logged and the budget named as the cause. Same class as the hub-role bug: the code was correct for the host it was tested on. It rolls on a 24h window now. |
+| The adapter never read the currency Cost Explorer returned | `currency: 'USD'`, hardcoded, while `Unit` sat unread in every response cell. Every screen formats with what the source reports, so a KRW account rendered ₩1,000,000 as "$1,000,000" — wrong by three orders of magnitude, with nothing on screen to suggest it. Invisible because every account this was ever pointed at bills in USD. |
+| Merging accounts summed across currencies and labelled it with the first one | `results[0]?.currency` on a fan-out. A KRW subsidiary merged with a USD parent produced a figure that was neither, under one of their symbols. It refuses now: there is no FX rate here and inventing one puts a made-up number where a real one is expected. |
+| Every answer was cached for three hours, including ones that cannot change | A closed billing period is immutable, and the queries reaching furthest back are also the widest — the six-month default Overview, year-over-year comparisons. They were paying $0.01 a request to re-derive June, eight times a day, forever. TTL is tiered by how settled the period is now. The cache is the primary cost control, so a flat TTL was the largest avoidable line in the bill. |
+
+**Found by reading, not by running.** The five above came from checking this
+codebase against two outside accounts of FinOps practice — [우아한형제들](https://techblog.woowahan.com/22855/)
+and the [FinOps Framework](https://www.flexera.com/blog/finops/what-is-finops/) —
+and then asking what would happen at ten times the estate it was verified
+against. That is a different net from the one above it, and it caught things
+running the dashboard against a single healthy USD account never would.
 
 ---
 

@@ -476,11 +476,34 @@ Note also that DuckDB is not a storage layer: it queries Parquet in place, with
 no load step. The first draft of this plan framed it as one, which is what made
 "do we even need a database?" a fair question to ask of it.
 
-### M4 — Optimization & commitments (2 weeks)
+### M4 — Commitments ✅ complete · rate optimization only
 
-- Cost Optimization Hub + Compute Optimizer recommendations with estimated savings.
-- Savings Plans / RI coverage, utilization, and Effective Savings Rate.
-- Idle and unattached resource detection; commitment expiry timeline.
+Shipped:
+
+- Savings Plans / RI coverage, utilization, and the two losses reported separately.
+- Commitment expiry timeline, with non-renewal impact apportioned by commitment size.
+- Cost Explorer purchase recommendations, reported as arithmetic rather than advice.
+
+**Not shipped, and moved out of this milestone rather than left implied:**
+
+- Idle and unattached resource detection.
+- Compute Optimizer / Cost Optimization Hub right-sizing recommendations.
+- Recommendation lifecycle: acknowledge / snooze / dismiss with an audit trail.
+
+These are workload optimization, not rate optimization — a different FinOps
+capability that happened to share a milestone heading. They are tracked in
+[STATE.md §3](STATE.md) and scheduled in M8. This section described them in the
+present tense while §1 of STATE.md called M4 done, which is the same failure mode
+`778c306` fixed for the allocation mapping layer.
+
+### M8 — Workload optimization (2 weeks)
+
+The waste-identification half of the original M4. Right-sizing and idle-resource
+detection are where most estates' recoverable spend actually sits, and this tool
+currently surfaces none of it.
+
+- Compute Optimizer and Cost Optimization Hub recommendations with estimated savings.
+- Idle and unattached resource detection (unattached EBS, idle RDS, unused ELB).
 - Recommendation lifecycle: acknowledge / snooze / dismiss with an audit trail.
 - Decide whether to bridge to the awslabs MCP server or implement directly.
 

@@ -73,6 +73,39 @@ policy covers.
 
 ## Multi-account
 
+**Start here: deploy into the management (payer) account and add nothing.**
+
+Cost Explorer in a payer account already returns every linked account in the
+organization. Group by `SubAccountId` and one request answers for the whole
+estate — the account breakdown, the per-account trend, the allocation split. No
+member roles, no account list, no extra configuration.
+
+This is the right answer for almost every organization, and it is the one that
+scales. Below is what the alternative costs.
+
+### Why not list every account
+
+`FINOPS_AWS_ACCOUNTS` makes the dashboard fan out: it asks each connection
+separately and merges the results. Every question then costs **N times** what it
+costs for one account, where N is the number of entries.
+
+The Overview alone asks about nine questions. At $0.01 per paginated Cost
+Explorer request that is roughly nine cents per uncached page view for one
+account — and ninety cents at ten accounts, $1.80 at twenty. The default
+`FINOPS_API_BUDGET_USD` is $2 per instance per day, so a mid-sized list reaches
+the ceiling on the first cold load and the dashboard starts refusing queries
+until the window rolls.
+
+The fan-out also runs with no concurrency limit, so a long list issues that many
+simultaneous `AssumeRole` and Cost Explorer calls and invites throttling.
+
+**Use the account list only when a payer-account read is not available to you:**
+accounts under separate payers, or an organization that will not grant the
+deployment a role in the management account. In that case keep the list short and
+raise `FINOPS_API_BUDGET_USD` deliberately, knowing what it buys.
+
+### Listing member accounts explicitly
+
 Deploy the read-only role into each member account, trusting the role from step 1:
 
 ```bash
@@ -128,11 +161,19 @@ sending them anywhere else fails in a way that reads like a permissions problem.
 
 Two things are per instance, not shared:
 
-- **The response cache** (three hours) — each task warms its own, so N tasks can
-  cost N times the API spend of one.
-- **`FINOPS_API_BUDGET_USD`** — a ceiling per container, not per deployment.
+- **The response cache** — each task warms its own, so N tasks can cost N times
+  the API spend of one. TTL depends on how settled the period asked about is:
+  fifteen minutes at the freshness edge, three hours for the current and previous
+  month, a week for anything older. A closed billing period cannot change, so
+  re-asking about it is pure cost.
+- **`FINOPS_API_BUDGET_USD`** — a ceiling per container **per 24-hour window**,
+  not per deployment. It resets on its own; a container that hits it recovers
+  without a restart.
 
 For a dashboard a handful of people open, one task is the right answer.
+
+Multiplying accounts costs more than multiplying tasks — see
+[Multi-account](#multi-account) before adding entries to `FINOPS_AWS_ACCOUNTS`.
 
 ## What is verified, and what is not
 

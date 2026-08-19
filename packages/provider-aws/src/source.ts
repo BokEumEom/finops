@@ -61,7 +61,7 @@ export class AwsCostSource implements CostSource {
       metric: query.metric,
       grain: query.grain,
       groupBy: query.groupBy,
-      currency: results[0]?.currency ?? 'USD',
+      currency: singleCurrency(results.map((r) => r.currency)),
       source: 'live',
       asOf: new Date().toISOString().slice(0, 10),
     }
@@ -307,6 +307,34 @@ export class AwsCostSource implements CostSource {
     }
     return Promise.all(this.options.connections.map(fn))
   }
+}
+
+/**
+ * The one currency every connection agreed on, or a refusal.
+ *
+ * Merging sums amounts across accounts, which only means anything if they share
+ * a unit. This used to take the first connection's currency and label the sum
+ * with it, so a KRW subsidiary merged with a USD parent produced a figure that
+ * was neither, under a symbol belonging to one of them — no error, nothing on
+ * screen. Converting is not an option either: this tool has no FX rate, and
+ * inventing one would put a made-up number where a real one is expected.
+ *
+ * Refusing names both currencies, because the point of the message is to make
+ * the misconfigured connection findable.
+ */
+function singleCurrency(currencies: readonly string[]): string {
+  const distinct = [...new Set(currencies.filter(Boolean))]
+
+  if (distinct.length > 1) {
+    throw new ProviderError(
+      'unsupported',
+      `These connections bill in different currencies (${distinct.join(', ')}), and this tool ` +
+        'has no exchange rate to combine them with. Configure one currency per deployment, ' +
+        'or query the accounts separately.',
+    )
+  }
+
+  return distinct[0] ?? 'USD'
 }
 
 /** Sum rows sharing a period and group key. */

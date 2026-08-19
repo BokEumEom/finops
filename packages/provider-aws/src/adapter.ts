@@ -144,14 +144,25 @@ export class AwsCostProvider implements CostProvider {
       ...(filter ? { Filter: filter } : {}),
     }
 
-    const rows = await this.paginate(connection, input, metric, query.groupBy, query.grain)
+    const { rows, currency } = await this.paginate(
+      connection,
+      input,
+      metric,
+      query.groupBy,
+      query.grain,
+    )
 
     return {
       rows,
       metric: query.metric,
       grain: query.grain,
       groupBy: query.groupBy,
-      currency: 'USD',
+      // Cost Explorer reports the unit per metric cell. This used to be
+      // hardcoded to USD, which is right for most accounts and silently wrong
+      // for the rest: every screen formats with whatever the source reports, so
+      // a KRW account rendered ₩1,000,000 as "$1,000,000". USD remains the
+      // fallback for a response that carries no unit at all — an empty result.
+      currency: currency ?? 'USD',
       source: 'live',
       asOf: new Date().toISOString().slice(0, 10),
     }
@@ -201,7 +212,9 @@ export class AwsCostProvider implements CostProvider {
       GroupBy: [{ Type: 'TAG', Key: tagKey }],
     }
 
-    const rows = await this.paginate(connection, input, ceMetric, ['ServiceName'], grain)
+    // Tag rows carry no currency of their own: the caller sums them into a
+    // coverage ratio, which is a proportion and therefore unitless.
+    const { rows } = await this.paginate(connection, input, ceMetric, ['ServiceName'], grain)
 
     return rows.map((row) => ({
       period: row.period,
@@ -254,9 +267,11 @@ export class AwsCostProvider implements CostProvider {
     metric: string,
     groupBy: readonly DimensionColumn[],
     grain: Grain,
-  ): Promise<FocusResultRow[]> {
+  ): Promise<{ rows: FocusResultRow[]; currency: string | undefined }> {
     const client = await this.client(connection)
     const rows: FocusResultRow[] = []
+    /** Taken from the first cell that carries one; every cell in a response agrees. */
+    let currency: string | undefined
     let token: string | undefined
     let page = 0
 
@@ -276,13 +291,19 @@ export class AwsCostProvider implements CostProvider {
         const period = toPeriod(result.TimePeriod?.Start, grain)
 
         if (groupBy.length === 0) {
-          const amount = parseAmount(result.Total?.[metric]?.Amount)
+          const cell = result.Total?.[metric]
+          currency ??= cell?.Unit
+          const amount = parseAmount(cell?.Amount)
           if (amount !== 0) rows.push({ period, groups: {}, cost: amount })
           continue
         }
 
         for (const group of result.Groups ?? []) {
-          const amount = parseAmount(group.Metrics?.[metric]?.Amount)
+          const cell = group.Metrics?.[metric]
+          // Read before the zero check: a zero-cost group still names the unit,
+          // and skipping it would leave a whole response looking currency-less.
+          currency ??= cell?.Unit
+          const amount = parseAmount(cell?.Amount)
           if (amount === 0) continue
 
           const groups: Record<string, string> = {}
@@ -305,7 +326,7 @@ export class AwsCostProvider implements CostProvider {
       )
     }
 
-    return rows
+    return { rows, currency }
   }
 
   /**

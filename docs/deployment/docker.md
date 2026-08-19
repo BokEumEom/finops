@@ -68,11 +68,11 @@ says exactly that rather than failing with a missing-table error.
 | Variable | Purpose |
 | --- | --- |
 | `FINOPS_AWS_ENABLED=true` | Read with the ambient identity, no account list |
-| `FINOPS_AWS_ACCOUNTS` | JSON array of member accounts, for multi-account |
+| `FINOPS_AWS_ACCOUNTS` | JSON array of member accounts. Leave unset if you can — reading from the payer account covers the whole organization in one request, and each entry here multiplies API cost. See [aws.md](aws.md#multi-account) |
 | `FINOPS_AWS_HUB_ROLE_ARN` | Optional. A role to assume *before* reading — see below |
 | `FINOPS_BASIC_AUTH_USER` / `_PASSWORD` | Turns on the access gate |
 | `FINOPS_AUTH_MODE` | `external` if a proxy authenticates; `public` for a deliberate demo |
-| `FINOPS_API_BUDGET_USD` | Billable-API ceiling per container. Default `2` |
+| `FINOPS_API_BUDGET_USD` | Billable-API ceiling per container, per 24h window. Resets on its own. Default `2` |
 | `PORT`, `HOSTNAME` | Default `3000` and `0.0.0.0` |
 
 ### The hub role, off Vercel

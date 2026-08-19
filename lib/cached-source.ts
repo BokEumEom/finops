@@ -2,6 +2,7 @@ import 'server-only'
 import { unstable_cache } from 'next/cache'
 import type { CostColumn, DateRange, DimensionColumn, FocusQuery, Grain } from '@finops/focus'
 import type { CostSource } from '@finops/core'
+import { EDGE_TTL_SECONDS, OPEN_TTL_SECONDS, ttlForRangeEnd } from './cache-ttl'
 
 /**
  * The layer that makes calling the API directly affordable.
@@ -18,12 +19,21 @@ import type { CostSource } from '@finops/core'
  * cents rather than history. A database earns its place only for the questions
  * Cost Explorer cannot answer at all — resource-level detail beyond 14 days,
  * pivots deeper than two dimensions — which is milestone 3's problem.
+ *
+ * How long each answer is kept depends on how settled the period is, not on one
+ * flat number: see `cache-ttl.ts`. A closed month cannot change, and re-asking
+ * about it on a three-hour cycle was the single largest avoidable line in the
+ * Cost Explorer bill.
  */
 
-/** Billing data lands a few times a day; anything shorter just spends money. */
-const COST_TTL_SECONDS = 60 * 60 * 3
-/** Anomalies are the reason to look at all, so they get a tighter window. */
-const ANOMALY_TTL_SECONDS = 60 * 15
+/**
+ * Anomalies are the reason to look at all, so they get the tightest window.
+ * Everything range-scoped is tiered instead — see `cache-ttl.ts`.
+ */
+const ANOMALY_TTL_SECONDS = EDGE_TTL_SECONDS
+
+/** Budgets are not range-scoped and track the current month. */
+const BUDGET_TTL_SECONDS = OPEN_TTL_SECONDS
 
 function key(...parts: unknown[]): string[] {
   return parts.map((part) => (typeof part === 'string' ? part : JSON.stringify(part)))
@@ -37,50 +47,73 @@ function key(...parts: unknown[]): string[] {
  * nothing at all.
  */
 export function withCache(source: CostSource, namespace: string): CostSource {
+  /**
+   * The currency the provider last reported.
+   *
+   * `getMeta` makes no billable call and so cannot ask AWS what currency an
+   * account bills in — it used to answer USD unconditionally, and every screen
+   * formats with whatever it says. Observing it here rather than inside the
+   * source means a cache *hit* updates it too, which matters because a warm
+   * cache is the normal state and the source would otherwise never be reached.
+   */
+  let observedCurrency: string | undefined
+
   const cache = <A extends unknown[], R>(
     name: string,
     fn: (...args: A) => Promise<R>,
-    revalidate: number,
+    revalidate: (...args: A) => number,
   ) =>
     (...args: A): Promise<R> =>
       unstable_cache(() => fn(...args), key(namespace, name, ...args), {
-        revalidate,
+        revalidate: revalidate(...args),
         tags: [`finops:${namespace}`, `finops:${namespace}:${name}`],
       })()
 
+  const fixed = (seconds: number) => () => seconds
+
+  const cachedQueryCosts = cache(
+    'queryCosts',
+    (q: FocusQuery) => source.queryCosts(q),
+    (q: FocusQuery) => ttlForRangeEnd(q.range.end),
+  )
+
   return {
-    queryCosts: cache('queryCosts', (q: FocusQuery) => source.queryCosts(q), COST_TTL_SECONDS),
+    async queryCosts(query: FocusQuery) {
+      const result = await cachedQueryCosts(query)
+      observedCurrency = result.currency
+      return result
+    },
 
     listDimensionValues: cache(
       'listDimensionValues',
       (column: DimensionColumn, range: DateRange, limit?: number) =>
         source.listDimensionValues(column, range, limit),
-      COST_TTL_SECONDS,
+      (_column, range) => ttlForRangeEnd(range.end),
     ),
 
     queryCostsByTag: cache(
       'queryCostsByTag',
       (range: DateRange, metric: CostColumn, tagKey: string, grain?: Grain) =>
         source.queryCostsByTag(range, metric, tagKey, grain),
-      COST_TTL_SECONDS,
+      (range) => ttlForRangeEnd(range.end),
     ),
 
     totalCost: cache(
       'totalCost',
       (range: DateRange, metric: CostColumn) => source.totalCost(range, metric),
-      COST_TTL_SECONDS,
+      (range) => ttlForRangeEnd(range.end),
     ),
 
     tagCoverage: cache(
       'tagCoverage',
       (range: DateRange, metric: CostColumn, requiredTags: readonly string[]) =>
         source.tagCoverage(range, metric, requiredTags),
-      COST_TTL_SECONDS,
+      (range) => ttlForRangeEnd(range.end),
     ),
 
-    listBudgets: cache('listBudgets', () => source.listBudgets(), COST_TTL_SECONDS),
+    listBudgets: cache('listBudgets', () => source.listBudgets(), fixed(BUDGET_TTL_SECONDS)),
 
-    listAnomalies: cache('listAnomalies', () => source.listAnomalies(), ANOMALY_TTL_SECONDS),
+    listAnomalies: cache('listAnomalies', () => source.listAnomalies(), fixed(ANOMALY_TTL_SECONDS)),
 
     // Four billable Cost Explorer calls plus three free describes. Worth caching
     // hard: an expiry date does not change between page views, and the money
@@ -88,11 +121,18 @@ export function withCache(source: CostSource, namespace: string): CostSource {
     commitments: cache(
       'commitments',
       (range: DateRange, grain?: Grain) => source.commitments(range, grain),
-      COST_TTL_SECONDS,
+      (range) => ttlForRangeEnd(range.end),
     ),
 
     // Deliberately uncached: it makes no billable call, and `apiSpendUsd` is a
     // live counter that a cached copy would pin at whatever it was first read as.
-    getMeta: () => source.getMeta(),
+    //
+    // The currency is spliced in from the last observed result set. Residual
+    // gap: a process that serves `getMeta` before any cost query still answers
+    // USD. Recorded in STATE.md §3 rather than papered over.
+    async getMeta() {
+      const meta = await source.getMeta()
+      return observedCurrency ? { ...meta, currency: observedCurrency } : meta
+    },
   }
 }
