@@ -1,6 +1,6 @@
 import { createMcpHandler } from 'mcp-handler'
 import { COST_METRICS, DIMENSION_COLUMNS, SERVICE_CATEGORIES } from '@finops/focus'
-import { getSource } from '@/lib/source'
+import { getSourceMeta } from '@/lib/source'
 import { TOOLS } from './tools'
 
 /**
@@ -61,7 +61,7 @@ const handler = createMcpHandler(
         mimeType: 'application/json',
       },
       async (uri) => {
-        const meta = await getSource().getMeta()
+        const meta = await getSourceMeta()
         return {
           contents: [
             {

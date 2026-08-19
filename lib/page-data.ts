@@ -5,7 +5,7 @@ import { createFormatters, type Formatters } from './format'
 import type { Dictionary } from './i18n/dictionaries/en'
 import { getTranslation } from './i18n/server'
 import type { Locale } from './i18n/locales'
-import { getSource } from './source'
+import { getSourceMeta } from './source'
 import { monthBounds, monthsIn, resolveViewRange } from './ranges'
 
 export interface PageContext {
@@ -59,7 +59,7 @@ function first(params: SearchParams, key: string): string | undefined {
  * days that have no charges yet and understate every total.
  */
 export async function getPageContext(searchParams: SearchParams): Promise<PageContext> {
-  const [meta, translation] = await Promise.all([getSource().getMeta(), getTranslation()])
+  const [meta, translation] = await Promise.all([getSourceMeta(), getTranslation()])
   const resolved = resolveViewRange(
     {
       range: first(searchParams, 'range'),

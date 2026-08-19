@@ -13,7 +13,7 @@ import { createFormatters } from '@/lib/format'
 import { getDictionary } from '@/lib/i18n/server'
 import { isLocale, DEFAULT_LOCALE } from '@/lib/i18n/locales'
 import { readBusinessMetrics } from '@/lib/metrics-source'
-import { getSource } from '@/lib/source'
+import { getSource, getSourceMeta } from '@/lib/source'
 
 export const dynamic = 'force-dynamic'
 
@@ -104,12 +104,13 @@ async function assembleDigest(periodId: DigestPeriodId, now: Date): Promise<Dige
   const { range, label, comparison } = resolveDigestPeriod(periodId, now)
   const previousRange = comparison.range
 
-  const [current, previous, anomalies, budgets, metrics] = await Promise.all([
+  const [current, previous, anomalies, budgets, metrics, meta] = await Promise.all([
     costByService(range),
     costByService(previousRange),
     getSource().listAnomalies(),
     getSource().listBudgets(),
     readBusinessMetrics(),
+    getSourceMeta(),
   ])
 
   const total = [...current.values()].reduce((sum, v) => sum + v, 0)
@@ -145,7 +146,7 @@ async function assembleDigest(periodId: DigestPeriodId, now: Date): Promise<Dige
     {
       period: { ...range, label },
       comparison: { ...previousRange, label: comparison.label },
-      currency: (await getSource().getMeta()).currency,
+      currency: meta.currency,
       current,
       previous,
       anomalies,

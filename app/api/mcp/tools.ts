@@ -22,7 +22,7 @@ import {
   summarizeLoss,
 } from '@finops/core'
 import type { SharedCostStrategy } from '@finops/core'
-import { getSource } from '@/lib/source'
+import { getSource, getSourceMeta } from '@/lib/source'
 
 /**
  * MCP tool definitions, sharing the exact query path the UI uses.
@@ -52,7 +52,7 @@ export const rangeSchema = z
 /** Fall back to the dataset's own last 30 days rather than wall-clock today. */
 async function resolveRange(input?: DateRange): Promise<DateRange> {
   if (input) return input
-  const meta = await getSource().getMeta()
+  const meta = await getSourceMeta()
   const end = new Date(`${meta.endDate}T00:00:00Z`)
   const start = new Date(end.getTime() - 30 * 86_400_000)
   return { start: start.toISOString().slice(0, 10), end: meta.endDate }
@@ -335,7 +335,7 @@ export const TOOLS = [
       const grain = args.grain ?? 'monthly'
       const [report, meta] = await Promise.all([
         getSource().commitments(range, grain),
-        getSource().getMeta(),
+        getSourceMeta(),
       ])
 
       const today = meta.endDate
@@ -406,7 +406,7 @@ export const TOOLS = [
     handler: async (args: { quickWinsOnly?: boolean }) => {
       const [report, meta] = await Promise.all([
         getSource().optimizations(),
-        getSource().getMeta(),
+        getSourceMeta(),
       ])
 
       const summary = summarizeOptimizations(report.optimizations)
@@ -442,7 +442,7 @@ export const TOOLS = [
       inputSchema: z.object({}),
     },
     handler: async () => {
-      const meta = await getSource().getMeta()
+      const meta = await getSourceMeta()
       return text({
         connections: meta.isSeed
           ? []

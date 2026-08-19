@@ -1,4 +1,5 @@
 import 'server-only'
+import { cache } from 'react'
 import { detectHost, type ApiBudget, type Connection, type CostSource, type HostInfo } from '@finops/core'
 import {
   checkConnections,
@@ -97,6 +98,22 @@ export function resolveSource(): ResolvedSource {
 export function getSource(): CostSource {
   return resolveSource().source
 }
+
+/**
+ * Dataset metadata, resolved once per request.
+ *
+ * `getMeta` is the one call every page makes and several make twice — the page
+ * context reads it for the date bounds, and a screen that also needs `asOf` or
+ * `isSeed` reads it again. Against the seeded store that is a second SQLite
+ * query for an answer that cannot have changed since the first.
+ *
+ * `React.cache` scopes the deduplication to a request, which is also the right
+ * boundary for correctness: `apiSpendUsd` is a live counter, and one request
+ * quoting two different values for it would be worse than either. Caching it
+ * across requests would pin it at whatever it was first read as — the reason
+ * `withCache` leaves `getMeta` alone.
+ */
+export const getSourceMeta = cache(() => getSource().getMeta())
 
 /** Test seam. Nothing in the app should call this. */
 export function __resetSource(): void {

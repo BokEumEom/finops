@@ -4,7 +4,7 @@ import { StatTile } from '@/components/ui/StatTile'
 import { STATUS_COLORS, utilizationStatus } from '@/lib/colors'
 import { getTranslation } from '@/lib/i18n/server'
 import { createFormatters } from '@/lib/format'
-import { getSource } from '@/lib/source'
+import { getSource, getSourceMeta } from '@/lib/source'
 
 /** Cost data is never baked into the build. See app/anomalies/page.tsx. */
 export const dynamic = 'force-dynamic'
@@ -13,7 +13,7 @@ export default async function BudgetsPage() {
   const store = getSource()
   const [budgets, meta, { locale, t }] = await Promise.all([
     store.listBudgets(),
-    store.getMeta(),
+    getSourceMeta(),
     getTranslation(),
   ])
 

@@ -4,7 +4,7 @@ import { StatTile } from '@/components/ui/StatTile'
 import { STATUS_COLORS } from '@/lib/colors'
 import { createFormatters } from '@/lib/format'
 import { getTranslation } from '@/lib/i18n/server'
-import { getSource } from '@/lib/source'
+import { getSource, getSourceMeta } from '@/lib/source'
 
 /**
  * Never prerender a page that reads cost data.
@@ -30,7 +30,7 @@ export default async function AnomaliesPage() {
   const store = getSource()
   const [anomalies, meta, { locale, t }] = await Promise.all([
     store.listAnomalies(),
-    store.getMeta(),
+    getSourceMeta(),
     getTranslation(),
   ])
   const fmt = createFormatters(locale, meta.currency)

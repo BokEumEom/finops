@@ -34,10 +34,12 @@ export default async function UnitEconomicsPage({
   searchParams: Promise<SearchParams>
 }) {
   const params = await searchParams
-  const context = await getPageContext(params)
-  const { range, grain, metric: costMetric, t, fmt, currency } = context
 
-  const file = await readBusinessMetrics()
+  // The metrics file depends on nothing the page context resolves, so it is read
+  // alongside it rather than after it. Only the cost query genuinely waits — it
+  // needs the range the context decides.
+  const [context, file] = await Promise.all([getPageContext(params), readBusinessMetrics()])
+  const { range, grain, metric: costMetric, t, fmt, currency } = context
 
   if (!file.ok) {
     return (
@@ -89,7 +91,7 @@ export default async function UnitEconomicsPage({
 
       <FilterBar />
 
-      {file.metrics.length > 1 && (
+      {file.metrics.length > 1 ? (
         <div style={{ marginBottom: 16 }}>
           <ParamSelect
             param="unit"
@@ -98,7 +100,7 @@ export default async function UnitEconomicsPage({
             options={file.metrics.map((m) => ({ value: m.id, label: m.label }))}
           />
         </div>
-      )}
+      ) : null}
 
       {usable.length === 0 ? (
         <Card title={t.unitEconomics.noData}>
@@ -185,7 +187,7 @@ export default async function UnitEconomicsPage({
                     <tr key={period.period}>
                       <td>
                         {period.period}
-                        {period.partial && (
+                        {period.partial ? (
                           <span
                             className="pill"
                             style={{ marginLeft: 8 }}
@@ -196,7 +198,7 @@ export default async function UnitEconomicsPage({
                           >
                             {t.unitEconomics.partial}
                           </span>
-                        )}
+                        ) : null}
                       </td>
                       <td className="num">{fmt.currency(period.cost)}</td>
                       <td className="num">{fmt.count(Math.round(period.volume))}</td>

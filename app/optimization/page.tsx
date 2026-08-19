@@ -25,10 +25,13 @@ export default async function OptimizationPage({
 }: {
   searchParams: Promise<SearchParams>
 }) {
-  const context = await getPageContext(await searchParams)
+  // A recommendation is about the estate as it is now, so this query takes no
+  // arguments and has no reason to wait for the page context.
+  const [context, report] = await Promise.all([
+    getPageContext(await searchParams),
+    getSource().optimizations(),
+  ])
   const { t, fmt } = context
-
-  const report = await getSource().optimizations()
   const summary = summarizeOptimizations(report.optimizations)
   const wins = quickWins(report.optimizations)
   const winTotal = wins.reduce((sum, w) => sum + w.monthlySavings, 0)
