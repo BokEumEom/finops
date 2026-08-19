@@ -206,9 +206,19 @@ that with `FINOPS_AUTH_MODE=external`. An ungated production deployment serving
 live data shows a warning on the Overview; a seeded one does not, because there
 is nothing real to disclose.
 
-Basic auth is a stopgap. SSO with viewer/admin roles is the real answer and is a
-prerequisite for any settings UI — see
-[ADR-0006](docs/adr/0006-connection-configuration.md).
+**Single sign-on is the recommended setup.** Four `FINOPS_OIDC_*` variables point
+the dashboard at your IdP; people sign in there and carry a signed session, with
+`viewer` reading every screen and `admin` additionally able to change what the
+deployment points at. Setting only *some* of the four denies every request with a
+503 naming the missing one, because a half-configured gate is not a gate.
+
+Basic auth remains, and gains a second job alongside SSO: an MCP client and the
+`/api/digest` scheduler cannot complete a browser redirect, so they authenticate
+with it. Leave it unset if SSO should be the only way in.
+
+Setup is in [docs/authentication.md](docs/authentication.md); the reasoning,
+including why this is not a trusted proxy header, is
+[ADR-0009](docs/adr/0009-authentication.md).
 
 `/api/health` is the only unauthenticated route, because container probes cannot
 present credentials. It returns a status and nothing else.

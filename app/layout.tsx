@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import { Sidebar } from '@/components/nav/Sidebar'
 import { THEME_INIT_SCRIPT } from '@/components/nav/ThemeToggle'
+import { authEnabled, currentPrincipal } from '@/lib/auth/current'
 import { LocaleProvider } from '@/lib/i18n/client'
 import { bcp47 } from '@/lib/i18n/locales'
 import { getTranslation } from '@/lib/i18n/server'
@@ -14,7 +15,10 @@ export const metadata: Metadata = {
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const { locale } = await getTranslation()
+  // Independent: the language comes from a cookie, the principal from a signed
+  // session. Neither needs the other's answer.
+  const [{ locale }, principal] = await Promise.all([getTranslation(), currentPrincipal()])
+  const signInAvailable = authEnabled()
 
   return (
     // `lang` is not decoration: it selects the font stack and line-breaking rules
@@ -28,7 +32,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <LocaleProvider locale={locale}>
           <div className="shell">
-            <Sidebar />
+            <Sidebar principal={principal} authEnabled={signInAvailable} />
             <main className="main">{children}</main>
           </div>
         </LocaleProvider>

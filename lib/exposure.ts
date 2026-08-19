@@ -1,5 +1,6 @@
 import 'server-only'
 import { detectHost, type HostInfo } from '@finops/core'
+import { readOidcConfig } from './auth/config'
 
 /**
  * Detect a deployment that is publishing cloud spend to anyone who finds it.
@@ -26,18 +27,33 @@ export interface ExposureWarning {
  * assertions by whoever runs it, recorded in the environment.
  */
 export type AuthMode =
+  /** Single sign-on against the organization's IdP, with viewer/admin roles. */
+  | 'oidc'
   /** The built-in gate: both Basic auth variables are set. */
   | 'builtin'
   /** A reverse proxy, VPN, IdP, or ALB authorizer sits in front. Operator-asserted. */
   | 'external'
   /** Deliberately open — a seeded public demo. Operator-asserted. */
   | 'public'
+  /**
+   * OIDC is half-configured, so the middleware is refusing every request.
+   *
+   * Not an exposure — nothing is being served — but it is not protection either,
+   * and calling it `builtin` would report a broken deployment as a healthy one.
+   */
+  | 'misconfigured'
   /** Nothing is protecting this. */
   | 'none'
 
 export function readAuthMode(env: Record<string, string | undefined> = process.env): AuthMode {
   // Derived from the variables the middleware actually reads, not from a
-  // separate declaration that could disagree with it.
+  // separate declaration that could disagree with it. OIDC is checked first
+  // because the middleware resolves it first: where both are configured, Basic
+  // is the machine path and single sign-on is how the deployment is protected.
+  const oidc = readOidcConfig(env)
+  if (oidc.status === 'configured') return 'oidc'
+  if (oidc.status === 'invalid') return 'misconfigured'
+
   if (env['FINOPS_BASIC_AUTH_USER'] && env['FINOPS_BASIC_AUTH_PASSWORD']) return 'builtin'
 
   const declared = env['FINOPS_AUTH_MODE']?.trim()

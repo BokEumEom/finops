@@ -3,8 +3,10 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
+import type { Principal } from '@/lib/auth/principal'
 import { useLocale } from '@/lib/i18n/client'
 import type { Dictionary } from '@/lib/i18n/dictionaries/en'
+import { AccountMenu } from './AccountMenu'
 import { LocaleToggle } from './LocaleToggle'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -188,7 +190,14 @@ function NavSection({ label, items }: { label: string; items: readonly NavItem[]
   )
 }
 
-export function Sidebar() {
+export function Sidebar({
+  principal = null,
+  authEnabled = false,
+}: {
+  /** Resolved on the server. Null when nobody is signed in, or when there is no sign-in. */
+  readonly principal?: Principal | null
+  readonly authEnabled?: boolean
+}) {
   const { t } = useLocale()
 
   return (
@@ -202,6 +211,7 @@ export function Sidebar() {
       <NavSection label={t.nav.configure} items={CONFIGURE} />
       <ThemeToggle />
       <LocaleToggle />
+      <AccountMenu principal={principal} enabled={authEnabled} />
     </nav>
   )
 }

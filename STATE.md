@@ -7,7 +7,7 @@ Keep it honest even when that is unflattering: the value of this file is that it
 can be trusted without re-reading the code. Update it whenever a milestone
 closes, a decision changes, or a known gap opens or closes.
 
-**Last updated:** 2026-08-19 · commit `5be7fcd`+
+**Last updated:** 2026-08-19 · commit `a1f44f6`+
 
 ---
 
@@ -15,10 +15,10 @@ closes, a decision changes, or a known gap opens or closes.
 
 | | |
 | --- | --- |
-| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · M4 commitments (§3) · M5 unit economics — minus elasticity (§3) · M7 allocation mapping — tag rules only (§3) · **M8 workload optimization — minus lifecycle** (§3) · M9 delivery — webhook only (§3) |
+| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · M4 commitments (§3) · M5 unit economics — minus elasticity (§3) · M7 allocation mapping — tag rules only (§3) · M8 workload optimization — minus lifecycle (§3) · M9 delivery — webhook only (§3) · **M10 authentication — OIDC SSO, viewer/admin** |
 | **Next up** | Nothing scheduled. The open choices are in §7 |
 | **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
-| **Tests** | 366 passing across 29 files |
+| **Tests** | 441 passing across 34 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
 
 ### Run it
@@ -99,6 +99,15 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
   when that is true, which is what buys credibility for the week it is not.
   Needs no stored state: a digest for a named period is a pure function of it, so
   the scheduler is the only state there is.
+- **Authentication (M10)** — OIDC authorization code + PKCE against the
+  organization's IdP, session as a signed cookie so the project keeps its
+  no-database property, and two roles. Verified end to end against a local
+  issuer, not only in units: the IdP confirmed the PKCE challenge, a forged
+  `state` was refused, a replayed authorization code was refused, a tampered
+  session cookie bounced to login, and the account menu rendered the signed-in
+  name and role while the page still showed its figures. Partial configuration
+  denies every request with a 503 naming the missing variable — the state an
+  operator actually reaches is "I set three of the four".
 - **MCP server** at `/api/mcp` — 9 provider-agnostic tools, 2 resources, 2 prompts.
 - **Deploy templates** — CloudFormation (hub + member roles), Terraform module,
   both clean under `cfn-lint` / `terraform validate`.
@@ -154,7 +163,9 @@ tense and it read as shipped.
 | **Recommendation lifecycle (acknowledge / snooze / dismiss)** | M8, unbuilt | The one thing in this project that genuinely needs writable state: "we looked at this and decided not to" is not derivable from anything. Recommendations are listed and forgotten, and a rejected one reappears every week looking new |
 | Cost Optimization Hub needs an explicit opt-in | M8 | Free, and effective within 24 hours. Until then the screen says it was never asked, rather than showing an empty list that reads as a clean estate |
 | The live optimization path is unverified against a real account | M8 | Every test runs against a mocked client. The adapter has never been pointed at an enrolled account |
-| No identity, roles, or audit (Basic auth stopgap only) | see §4 | One shared password is not an authorization model |
+| **No audit of who read what** | M10, unbuilt | `currentPrincipal()` now returns a person, so the question is answerable — nothing records it. Needs a sink, which is the storage decision this project keeps deferring |
+| Sessions cannot be revoked individually | M10, by design | The session is a signed cookie, not a row (ADR-0009). Removing someone at the IdP stops a *new* session; the one in their browser lives out its TTL. Levers are `FINOPS_SESSION_TTL_HOURS` and rotating the signing secret, which signs everyone out |
+| Per-team scoping | M10, deferred | Every viewer sees every team's costs. A filter on every query in the product, and one that fails open shows one team another's bill while looking correct |
 | `getMeta` reports the currency last *observed*, not the account's | — | Every screen formats with it. A process that serves `getMeta` before any cost query still answers USD. Cost Explorer only reports a unit alongside an amount, and `getMeta` makes no billable call |
 | **Connections are env-var only** | see §5 | Adding an account needs a redeploy |
 | Account and resource-id mapping rules | M7, partial | `resolveEntity` accepts an account rule and no screen passes one: allocation groups by tag only. Resource-id patterns are not implemented at all |
@@ -178,34 +189,55 @@ tense and it read as shipped.
 
 ---
 
-## 4. Access control — a stopgap ships, the real thing does not
+## 4. Access control
 
 A default deployment of this dashboard publishes an organization's cloud spend to
 whoever can reach it, and looks entirely normal while doing it. On Vercel that
 means the internet: Deployment Protection covers preview URLs on every plan but
 leaves the **production domain publicly accessible on Hobby**.
 
-**Shipped:** `middleware.ts` gates every route including `/api/mcp` when
-`FINOPS_BASIC_AUTH_USER` and `FINOPS_BASIC_AUTH_PASSWORD` are set. Constant-time
-comparison, edge-runtime safe, no gate at all when unset so local development and
-the seeded demo are unchanged. Verified in the container: 401 without
-credentials, on a wrong username, and on a wrong password; 200 with the right
-pair; `/api/health` stays open so probes still work.
+**Shipped (M10): single sign-on.** OIDC authorization code + PKCE against the
+organization's IdP, with the session as a signed cookie and two roles — `viewer`
+reads every screen, `admin` may additionally change what the deployment points
+at. Verified end to end against a local issuer: PKCE checked by the IdP, forged
+`state` refused, replayed code refused, tampered session bounced to login. Set
+`FINOPS_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` and `FINOPS_SESSION_SECRET`
+together — setting **some** of them denies every request with a 503 naming the
+missing one, because a half-configured gate is not a gate. See
+[docs/authentication.md](docs/authentication.md) and
+[ADR-0009](docs/adr/0009-authentication.md).
+
+The role split is on mutation, not sensitivity. A FinOps tool that hides spend
+from the engineers producing it has defeated its own argument; what needs
+restricting is repointing the deployment. `admin` therefore gates nothing that
+ships yet — the role is assigned before the screen that needs it, rather than a
+settings UI arriving and needing a role invented under time pressure.
+
+**Shipped: Basic auth**, now with a second job. `middleware.ts` gates every route
+including `/api/mcp` when `FINOPS_BASIC_AUTH_USER` and `FINOPS_BASIC_AUTH_PASSWORD`
+are set. Alone it is the whole gate — one shared password, no identity, and worth
+having because the distance between "deployed" and "authenticated" should not be
+a milestone. Configured *alongside* OIDC it becomes the non-browser path: an MCP
+client and the `/api/digest` scheduler cannot complete a redirect flow. An
+operator who wants SSO to be the only way in does not set it, and accepts that
+those two stop working.
 
 An ungated production deployment serving **live** data warns on the Overview
-(`lib/exposure.ts`), on any host — this used to key on `VERCEL_ENV` and so never
-fired on Docker or AWS. Seed mode does not warn: there is no bill to disclose,
-and a warning that fires when nothing is at stake trains people to ignore it.
-`FINOPS_AUTH_MODE=external` or `public` are the two ways to say "this is
-deliberate", both explicit and recorded in the environment.
+(`lib/exposure.ts`), on any host. Seed mode does not warn: there is no bill to
+disclose, and a warning that fires when nothing is at stake trains people to
+ignore it. `FINOPS_AUTH_MODE=external` or `public` are the two ways to say "this
+is deliberate", both explicit and recorded in the environment. `readAuthMode`
+derives the mode from the variables the middleware actually reads, so it cannot
+report a broken deployment as a protected one — a half-configured gate reads
+`misconfigured`, not `builtin`.
 
-**Not shipped:** identity. There are no users, no roles, no sessions, and no audit
-of who looked at what. One shared password is not an authorization model.
+**Not shipped: audit.** There are now users and roles, and `currentPrincipal()`
+returns somebody — so "who read the bill" is answerable. Nothing records it. That
+needs a sink, and a sink is storage.
 
-**This still blocks UI-based connection management** (§5): a settings screen
-behind a shared password lets every viewer repoint the dashboard at an account
-they control, or read back the `ExternalId`s. See
-[ADR-0006](docs/adr/0006-connection-configuration.md).
+**This no longer blocks a settings UI on identity** (§5). It is now blocked only
+on storage, which [ADR-0006](docs/adr/0006-connection-configuration.md) always
+said was the smaller of the two problems.
 
 ---
 
@@ -275,6 +307,13 @@ department, with the rename and reorg cases both tested and both visible in the
 seeded demo. Account rules exist in the resolver and reach no screen; resource-id
 patterns and commitment-benefit redistribution are unbuilt and are in §3.
 
+**M10 shipped (2026-08-19).** Authentication was the fourth open choice in the
+list below and the counter-argument said it should be first, because §4 was a
+live exposure rather than a future cost. It is built: single sign-on, viewer and
+admin, and a stateless session that needed no database after all. What it does
+not do is recorded in §3 — no audit sink, no per-team scoping, and no individual
+session revocation.
+
 **Phase 0 is done (2026-08-19).** Three defects that only appear at a larger
 estate than this was verified against: the API budget ratcheting shut on
 long-lived hosts, the adapter never reading currency, and a flat cache TTL on
@@ -298,12 +337,13 @@ Nothing remaining has a date. The open choices, in the order I would take them:
    wrong, and stops a team rename rewriting history.
 3. **M5 unit economics** — worth waiting for FOCUS 1.5, which introduces the
    Price Sheet and token economics precisely for this.
-4. **Authentication** — still the prerequisite for any settings UI, and still a
-   live exposure on a publicly reachable deployment.
+4. ~~**Authentication**~~ — shipped as M10. A settings UI is no longer blocked on
+   identity, only on storage.
 
-**Counter-argument worth weighing:** §4 (no authentication) is a live exposure
-rather than a future cost. If this deployment is going to be reachable before
-September, auth should come first.
+**Counter-argument, now settled:** §4 was a live exposure rather than a future
+cost, and it came first. What remains of it is narrower — an unconfigured
+deployment is still open, and the exposure banner is still the only thing that
+says so.
 
 Self-hosting changes that balance but does not remove it. A container behind a
 VPN or an internal load balancer is genuinely lower-risk than a public Vercel
@@ -325,6 +365,7 @@ UI remains blocked either way.
 | [0006](docs/adr/0006-connection-configuration.md) | Connections stay env vars; auth precedes any settings UI |
 | [0007](docs/adr/0007-portable-deployment.md) | Hosting is configuration, not architecture; credentials branch on the host |
 | [0008](docs/adr/0008-commitments-and-the-permissions-they-cost.md) | Commitments on FOCUS 1.4 vocabulary; three `Describe*` actions added |
+| [0009](docs/adr/0009-authentication.md) | OIDC in the app, not a trusted proxy header; session is a signed cookie; two roles split on mutation |
 
 Open questions live in [PLAN.md §12](PLAN.md).
 

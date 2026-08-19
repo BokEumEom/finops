@@ -88,4 +88,58 @@ describe('readAuthMode', () => {
   it('ignores an unrecognised mode rather than trusting it', () => {
     expect(readAuthMode({ FINOPS_AUTH_MODE: 'sso' })).toBe('none')
   })
+
+  const oidcEnv = {
+    FINOPS_OIDC_ISSUER: 'https://idp.example.com',
+    FINOPS_OIDC_CLIENT_ID: 'finops',
+    FINOPS_OIDC_CLIENT_SECRET: 'shh',
+    FINOPS_SESSION_SECRET: 'a'.repeat(32),
+  }
+
+  it('reports single sign-on when OIDC is configured', () => {
+    expect(readAuthMode(oidcEnv)).toBe('oidc')
+  })
+
+  /**
+   * Both configured is the supported shape, not a conflict: Basic is the machine
+   * path for MCP and the digest scheduler, and SSO is how people get in. The
+   * mode should name the one that protects the deployment.
+   */
+  it('prefers OIDC when Basic auth is also set, matching the middleware order', () => {
+    expect(
+      readAuthMode({ ...oidcEnv, FINOPS_BASIC_AUTH_USER: 'u', FINOPS_BASIC_AUTH_PASSWORD: 'p' }),
+    ).toBe('oidc')
+  })
+
+  /**
+   * A half-configured gate serves nothing, so it is not an exposure — but
+   * reporting it as `builtin` would describe a broken deployment as a protected
+   * one, and the operator would have no idea why every page returns 503.
+   */
+  it('reports a half-configured gate as misconfigured, not as protection', () => {
+    const mode = readAuthMode({
+      ...oidcEnv,
+      FINOPS_OIDC_CLIENT_SECRET: undefined,
+      FINOPS_BASIC_AUTH_USER: 'u',
+      FINOPS_BASIC_AUTH_PASSWORD: 'p',
+    })
+
+    expect(mode).toBe('misconfigured')
+  })
+})
+
+describe('checkExposure with OIDC', () => {
+  it('does not warn when single sign-on is protecting a live deployment', () => {
+    const warning = checkExposure({
+      env: {
+        NODE_ENV: 'production',
+        FINOPS_OIDC_ISSUER: 'https://idp.example.com',
+        FINOPS_OIDC_CLIENT_ID: 'finops',
+        FINOPS_OIDC_CLIENT_SECRET: 'shh',
+        FINOPS_SESSION_SECRET: 'a'.repeat(32),
+      },
+    })
+
+    expect(warning).toBeNull()
+  })
 })

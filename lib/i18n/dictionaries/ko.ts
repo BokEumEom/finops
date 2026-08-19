@@ -43,6 +43,11 @@ export const ko: Dictionary = {
     themeAuto: '자동',
     themeGroup: '색상 테마',
     main: '주 메뉴',
+    account: '계정',
+    signIn: '로그인',
+    signOut: '로그아웃',
+    roleViewer: '뷰어',
+    roleAdmin: '관리자',
   },
 
   filters: {

@@ -38,6 +38,11 @@ export const en = {
     themeAuto: 'Auto',
     themeGroup: 'Colour theme',
     main: 'Main',
+    account: 'Account',
+    signIn: 'Sign in',
+    signOut: 'Sign out',
+    roleViewer: 'Viewer',
+    roleAdmin: 'Admin',
   },
 
   filters: {
