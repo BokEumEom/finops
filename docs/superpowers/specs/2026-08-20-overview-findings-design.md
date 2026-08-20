@@ -1,8 +1,27 @@
 # Overview findings — design
 
-- **Status:** Approved, not implemented
+- **Status:** Implemented 2026-08-20, verified against account 571279452153
 - **Date:** 2026-08-20
 - **Milestone:** §7 open choice 1, narrowed
+
+> **Corrected during implementation.** Two things this document specified were
+> wrong and are fixed above rather than left to mislead a later reader:
+> the budget finding's basis (`monthly`, not `period` — its limit is a month's
+> figure), and the sort, which was basis-blind under a basis-aware floor and let
+> the date picker reorder the same account. A third, `unallocated`, was renamed
+> `untagged` because the input only ever carried tag coverage.
+>
+> One further correction is recorded here rather than silently: this document
+> implied cost per unit should be derived by aggregating `unitEconomics`
+> periods. That is wrong. `UnitEconomicsReport` has no range-level figure, and
+> aggregating it must drop partly-covered periods — so its numerator would be
+> smaller than the `total` the hero renders, and the finding would quietly
+> contradict the number directly above it. The implementation uses
+> `volumeInRange` from `lib/digest-source.ts`, whose own docstring says it is
+> "the same rule the unit-economics screen holds, applied to an arbitrary range
+> rather than a calendar period", and which `/api/digest` already uses to build
+> exactly this input. That is the layer converging with the digest, which is the
+> point of the design.
 
 ## Context
 
@@ -226,7 +245,7 @@ All eight sources are free. **This adds no Cost Explorer request.**
 | Unallocated | Already loaded — `tagCoverage()` | none |
 | Budgets | `listBudgets()` — AWS Budgets API, not Cost Explorer | no per-request charge |
 | Workload savings | `optimizations()` — Cost Optimization Hub | free; measured at $0 on 2026-08-20 |
-| Cost per unit | `readBusinessMetrics()` (local file) + existing `trend.rows` | none |
+| Cost per unit | `readBusinessMetrics()` (local file) + the `total`/`priorTotal` already on the page | none |
 
 The two new calls join the existing `Promise.all` rather than being awaited after
 it. `6ed8572` removed three waterfalls from this page and reintroducing one to

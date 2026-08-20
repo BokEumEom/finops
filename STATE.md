@@ -7,7 +7,7 @@ Keep it honest even when that is unflattering: the value of this file is that it
 can be trusted without re-reading the code. Update it whenever a milestone
 closes, a decision changes, or a known gap opens or closes.
 
-**Last updated:** 2026-08-20 · commit `8ff65e4`+
+**Last updated:** 2026-08-20 · commit `b4df678`+
 
 ---
 
@@ -16,9 +16,9 @@ closes, a decision changes, or a known gap opens or closes.
 | | |
 | --- | --- |
 | **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · M4 commitments (§3) · M5 unit economics — minus elasticity (§3) · M7 allocation mapping — tag rules only (§3) · M8 workload optimization — minus lifecycle (§3) · M9 delivery — webhook only (§3) · **M10 authentication — OIDC SSO, viewer/admin** |
-| **Next up** | Nothing scheduled. Storage deferred 2026-08-20 with the reasoning in §7; the open choices are there too |
+| **Next up** | Overview findings shipped 2026-08-20 (§7 choice 1). Storage stays deferred; the remaining choices are in §7 |
 | **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
-| **Tests** | 441 passing across 34 files |
+| **Tests** | 466 passing across 35 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
 
 ### Run it
@@ -43,6 +43,20 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
 - **Change analysis** — period-over-period rate, a contribution waterfall that
   reconciles to the delta, and increase/decrease driver tables. Defaults to the
   last *complete* period, because a part-month reads as a collapse in spend.
+- **Overview findings** — the first thing on this dashboard that says what its
+  own numbers mean. Eight sources — spend movement, the largest mover in each
+  direction, anomalies, the expiry cliff, untagged cost, budget overruns,
+  workload savings, cost per unit — filtered by materiality and ranked by money.
+  A finding is a code and numbers, never prose, so the dictionary renders the
+  language; the sentence names its own window; and each row links to the screen
+  that answers it. **It adds no Cost Explorer request**: six sources were already
+  on the page, Budgets is a different API, and the Optimization Hub is free.
+  Findings sit above the trend chart because an interpretation printed after its
+  evidence is a footnote. When nothing clears the floor the card says so rather
+  than rendering empty — an empty card reads as broken, a quiet one as a claim.
+  Built as a layer above `buildDigest` so the digest can adopt it and the two
+  surfaces stop being able to disagree. Design and plan in
+  `docs/superpowers/specs/` and `docs/superpowers/plans/`.
 - **Two interchangeable data sources** behind one `CostSource` contract:
   a seeded 111,162-row FOCUS dataset, and live AWS Cost Explorer.
 - **AWS adapter** — Cost Explorer → FOCUS. `NetAmortizedCost` → `EffectiveCost`.
@@ -176,6 +190,32 @@ itself today. It would the moment that field reached a page, and the seeded stor
 derives `monthlySavings` from `cost × savingsRate`, so seed data can never
 disagree and can never surface it.
 
+### Findings verified against account 571279452153 on 2026-08-20
+
+Rendered against the real account and each line checked against the screen it
+links to, at three ranges:
+
+| Finding | Checked against | Agrees |
+| --- | --- | --- |
+| 100.0% of cost carries no tag — $41,855 | `/coverage`: fully tagged 0.0%, unattributable $41,855 | yes |
+| 4 commitments worth $1,528/month expire Sep 8 2026 | `/commitments`: four lines, $1,085 + $374 + $40 + $29 | yes |
+| $203/month workload savings, $160 low effort | measured directly from the Hub the same day | yes |
+| Spend +10.6% — $4,009 | reconciles against the $41,855 total | yes |
+
+**The materiality floor earned its place immediately.** Seventeen anomalies fall
+in the default range and none is reported, because their summed impact is $112
+against a floor of $418. `/anomalies` confirms the figure. A confident list of
+seventeen items worth $6 each is how a screen teaches people to stop reading it.
+
+**The range-invariant sort is observable here.** The expiry cliff ranks second at
+7 days, 30 days and 6 months. Under the basis-blind sort it would have been
+buried beneath $41,855 of untagged cost in the six-month view and led the list at
+seven days — same account, same facts, order decided by the date picker.
+
+**Not observed: the quiet path.** This estate is 100% untagged, so a material
+finding always exists. Quiet is covered by unit tests and has never been seen on
+a real account.
+
 **Not verified end-to-end:** no ECS, EKS, or EC2 stack has been deployed. Those
 templates pass `cfn-lint` and nothing more.
 
@@ -189,6 +229,9 @@ tense and it read as shipped.
 | Gap | Milestone | Consequence today |
 | --- | --- | --- |
 | **Recommendation lifecycle (acknowledge / snooze / dismiss)** | M8, unbuilt | The one thing in this project that genuinely needs writable state: "we looked at this and decided not to" is not derivable from anything. Recommendations are listed and forgotten, and a rejected one reappears every week looking new |
+| A missing findings line has four different meanings | Overview findings | No prior volume, an incompletely covered prior window, no prior cost, and a metric that genuinely did not move all render the same way: no line. `/unit-economics` distinguishes them by marking partial periods; the Overview has no affordance that does. Reported by the implementer against its own work |
+| An `unmapped` finding | Overview findings | The tag-coverage finding is `untagged` and counts only cost carrying no tag. Cost tagged with a value the org chart does not know is the larger number on the seeded estate — $548,237 against $189,403 — and needs the opposite fix. It gets its own code when the Overview loads mapping data, which today it does not |
+| The findings layer is not used by the digest | Overview findings | The whole argument for building it as a layer. M9 works today and adopting it is a separate change, so until then the two surfaces can still disagree at the edges — a 1.5% spend move beside a large expiry cliff is quiet to the digest and not quiet on the dashboard |
 | Zero-savings recommendations are dropped, including real ones | M8 | `estimatedMonthlySavings <= 0` is filtered as noise. Account 571279452153 returns four ECS services where Compute Optimizer recommends halving 512 vCPU/1024 MB to 256/512 and prices the saving at **$0** — so four genuine rightsizings are absent, and the resource count excludes them. Understatement, not error; the alternative is $0 rows on a page about saving money |
 | **No audit of who read what** | M10, unbuilt | `currentPrincipal()` now returns a person, so the question is answerable — nothing records it. Needs a sink, and the storage decision behind it was taken on 2026-08-20: deferred, with the engine argument settled (§7) |
 | Sessions cannot be revoked individually | M10, by design | The session is a signed cookie, not a row (ADR-0009). Removing someone at the IdP stops a *new* session; the one in their browser lives out its TTL. Levers are `FINOPS_SESSION_TTL_HOURS` and rotating the signing secret, which signs everyone out |
@@ -374,12 +417,14 @@ Deferring costs little: `CostStore` exists for exactly this.
 
 Nothing remaining has a date. The open choices, in the order I would take them:
 
-1. **Overview redesign** — a period-over-period waterfall that reconciles to the
-   delta, Top-5 small multiples on a shared axis (stacked bars cannot show a
-   single service's trend), and a derived findings list. Analysis and reasoning
-   are in the conversation of 2026-08-18. It said roughly half the findings were
-   computable and the rest needed M5; M5 has since shipped, so the whole list is
-   computable now.
+1. ~~**Overview redesign**~~ — **shipped 2026-08-20, as one third of what it
+   said.** Reading it back against the code found the other two thirds already
+   delivered: the waterfall is the contribution card on `/changes`, and the
+   argument for small multiples — "stacked bars cannot show a single service's
+   trend" — was answered by the Top-5 `MultiLine` card. Only the findings list
+   was genuinely unbuilt, so only that was built. Small multiples remain a real
+   improvement where five series differ wildly in magnitude, which the live
+   account does; that is now its own line rather than a third of a stale one.
 2. **M7's remainder** — account rules reach no screen, resource-id patterns are
    unimplemented, and commitment-benefit redistribution is unbuilt. The tag half
    shipped 2026-08-19.
@@ -390,7 +435,13 @@ Nothing remaining has a date. The open choices, in the order I would take them:
    for. The extensibility claim is enforced by the boundary lint and unproven by
    any second provider.
 5. ~~**Authentication**~~ — shipped as M10.
-6. **Storage-dependent work** — M8 lifecycle, M10 audit. Deferred above, not
+6. **Top-5 small multiples** — separate panels on a shared axis instead of five
+   overplotted lines. Worth doing where magnitudes differ by an order of
+   magnitude, which is the live account exactly: CloudWatch dominates and the
+   rest are unreadable beneath it.
+7. **The digest adopting the findings layer**, which is why it was built as a
+   layer. Closes the last way the two surfaces can disagree.
+8. **Storage-dependent work** — M8 lifecycle, M10 audit. Deferred above, not
    dropped.
 
 **Counter-argument, now settled:** §4 was a live exposure rather than a future
@@ -495,6 +546,11 @@ running something rather than by reading it.
 
 | Quick wins ranked by effort tier before savings | Which put a $10 very-low-effort item above a $5,000 low-effort one. Effort is the filter, not the sort: everything past the filter is already quick, and among quick things the useful order is what they are worth. The seeded page listed ten Delete rows before the change and a mix of Delete, Stop and Rightsize after it. |
 | The same IAM block, pasted into two templates at two indentations | `cfn-lint` refused the second file outright. The templates nest their policy statements differently, and a patch written against one is not valid in the other — which is the entire reason that check runs on every file rather than on a representative one. |
+| The run rate divided by the rows that came back | `total / trend.rows.length` on a page where both sources drop empty buckets — the store by `GROUP BY`, the Cost Explorer adapter explicitly at `adapter.ts:299`. A 30-day range with 22 charged days overstated the rate by more than a third, and the two sentences naming the window understated it by the same days. §9 already had this error once, as "the monthly rate divided by period count"; this was the same mistake in a different place, predating the work that found it. Found by asking a subagent whether a card's sentence and its own materiality floor describe the same window, and saying I did not know the answer. |
+| A basis-aware floor under a basis-blind sort | Half the fix is worse than none: the floor was deliberately made range-invariant so a monthly rate could not be judged against six months of spend, and then the sort put both weights on one axis anyway. The same account reordered itself when the date picker moved. Only the sort key converts now; `weight` still renders in the basis it arrived in, because a cliff costing $2,438/month is not a $14,628 fact. |
+| A test named for the floor that never reached it | "is empty when nothing clears its floor" passed identically before and after four producers were added, which is what gave it away: every producer returns early on missing input, so nothing was ever filtered. It guards something real and now says what. Its replacement was checked by mutation — replacing the filter with `weight >= 0` fails exactly the tests that claim to test it. |
+| Two drivers, one sentence, no way to tell them apart | The card shows the largest rise and the largest fall together, and the share each carries is a *contribution* and therefore always positive. Both lines read "accounts for N% of that movement, $X". Typechecked, rendered, and meaningless. Only visible by printing all thirteen sentences in both languages and reading them. |
+| A finding that claimed a percentage and weighed nothing | Cost per unit is the one weight that is derived — a per-unit delta times the units it applied to — and both factors can vanish. Zero volume leaves `change` at 12.5% and `weight` at exactly zero. The floor hides it whenever the period has spend and does not when the total is zero, which is the empty account where it would be the only thing on the page. |
 | The quick-wins caption still described the sort that was rejected | The row above this one records changing that sort from effort-first to savings-first. `quickWins()` was changed; the sentence under the card heading was not, in either dictionary — it still read "Ranked by effort before savings on purpose", and carried the justification for the behaviour that had just been removed. Against the live account the list reads $157 → $3.66 → $0.14 while the caption claims it is ordered by effort. Nothing failed: the copy is a string, the sort is a comparator, and no test relates them. Found by rendering the page against a real account and reading the card, which is also the only way it could have been. |
 
 **Found by reading, not by running.** The five above came from checking this
