@@ -886,8 +886,11 @@ In `lib/i18n/dictionaries/en.ts`, inside the `overview` object (after
       `${count} anomalies detected in this period, ${impact} of impact.`,
     findingCliff: (count: number, date: string, amount: string) =>
       `${count} commitments worth ${amount} a month expire on ${date}.`,
-    findingUnallocated: (ratio: string, amount: string) =>
-      `${ratio} of this period's cost reaches no team — ${amount}.`,
+    // Untagged, specifically. Cost tagged with a value the org chart does not
+    // know is a different gap needing a different fix, and this number does not
+    // include it.
+    findingUntagged: (ratio: string, amount: string) =>
+      `${ratio} of this period's cost carries no tag — ${amount}.`,
     findingBudget: (name: string, amount: string, breached: boolean) =>
       breached
         ? `${name} is ${amount} over its monthly budget.`
@@ -916,8 +919,8 @@ position, add:
       `이 기간에 이상치 ${count}건이 감지됐고, 영향은 ${impact}입니다.`,
     findingCliff: (count: number, date: string, amount: string) =>
       `월 ${amount} 규모의 약정 ${count}건이 ${date}에 만료됩니다.`,
-    findingUnallocated: (ratio: string, amount: string) =>
-      `이 기간 비용의 ${ratio}가 어느 팀에도 닿지 않습니다 — ${amount}.`,
+    findingUntagged: (ratio: string, amount: string) =>
+      `이 기간 비용의 ${ratio}에 태그가 없습니다 — ${amount}.`,
     findingBudget: (name: string, amount: string, breached: boolean) =>
       breached
         ? `${name}이(가) 월 예산을 ${amount} 초과했습니다.`
@@ -999,7 +1002,7 @@ function sentence(finding: Finding, t: Dictionary, fmt: Formatters, window: stri
         fmt.currency(finding.monthlyAmount),
       )
     case 'untagged':
-      return t.overview.findingUnallocated(fmt.percent(finding.ratio), fmt.currency(finding.amount))
+      return t.overview.findingUntagged(fmt.percent(finding.ratio), fmt.currency(finding.amount))
     case 'budget':
       return t.overview.findingBudget(
         finding.name,

@@ -226,7 +226,52 @@ describe('buildFindings — period sources', () => {
     expect(found[0]).toMatchObject({ code: 'budget', overBy: 3_000, breached: false })
   })
 
-  it('is empty when nothing clears its floor', () => {
+  it('produces nothing at all when every optional input is absent', () => {
+    // Named for what it does. It was called "is empty when nothing clears its
+    // floor", which it never tested: every producer returns early on missing
+    // input, so no value reached the filter. What it actually guards is that a
+    // caller supplying only the required fields gets an empty list rather than
+    // a crash — worth keeping, under its real name.
     expect(buildFindings(input({ total: 100_000 }))).toEqual([])
+  })
+
+  it('drops period and monthly sources alike when each is under its own floor', () => {
+    // The floor test the one above was mistaken for. Every value here is
+    // supplied and material-looking in isolation, and each is under 1% of the
+    // total it is compared against: $1,000 period floor, $1,014.56 monthly.
+    const found = buildFindings(
+      input({
+        total: 100_000,
+        days: 30,
+        anomaliesInPeriod: [anomaly({ impact: 500 })],
+        coverage: { totalCost: 100_000, fullyTaggedCost: 99_500 },
+        budgets: [budget({ monthlyLimit: 10_000, actual: 10_500, forecast: 10_500 })],
+        optimization: { identifiedMonthly: 900, quickWinMonthly: 400 },
+      }),
+    )
+
+    expect(found).toEqual([])
+  })
+
+  it('keeps those same sources once each clears its own floor', () => {
+    // The mirror of the test above, changing only the amounts. Without this the
+    // one above would pass if the producers were silently broken.
+    const found = buildFindings(
+      input({
+        total: 100_000,
+        days: 30,
+        anomaliesInPeriod: [anomaly({ impact: 5_000 })],
+        coverage: { totalCost: 100_000, fullyTaggedCost: 95_000 },
+        budgets: [budget({ monthlyLimit: 10_000, actual: 15_000, forecast: 15_000 })],
+        optimization: { identifiedMonthly: 9_000, quickWinMonthly: 4_000 },
+      }),
+    )
+
+    expect(found.map((f) => f.code).sort()).toEqual([
+      'anomaly',
+      'budget',
+      'optimization',
+      'untagged',
+    ])
   })
 })
