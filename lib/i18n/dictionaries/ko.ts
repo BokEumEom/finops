@@ -170,8 +170,10 @@ export const ko: Dictionary = {
     findingsQuietFoot: '그렇지 않은 기간이 다르게 읽히도록, 이 경우엔 그렇다고 적습니다.',
     findingSpendMoved: (change: string, absolute: string, window: string) =>
       `지출이 ${window} 대비 ${change}입니다 — ${absolute}.`,
-    findingDriver: (service: string, share: string, amount: string) =>
-      `그 변동의 ${share}가 ${service}이며, ${amount}입니다.`,
+    findingDriver: (service: string, share: string, amount: string, rose: boolean) =>
+      rose
+        ? `그 변동의 ${share}가 ${service}이며, ${amount} 늘었습니다.`
+        : `그 변동의 ${share}가 ${service}이며, ${amount} 줄었습니다.`,
     findingAnomaly: (count: number, impact: string) =>
       `이 기간에 이상치 ${count}건이 감지됐고, 영향은 ${impact}입니다.`,
     findingCliff: (count: number, date: string, amount: string) =>

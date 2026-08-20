@@ -1132,7 +1132,23 @@ In `app/page.tsx`, extend the destructuring and the array:
 
 - [ ] **Step 2: Build the findings input**
 
-Add this after the existing `nextCliff` declaration:
+First hoist the expiry grouping. `app/page.tsx:121` currently reads:
+
+```ts
+  const nextCliff = groupByExpiry(commitmentReport.commitments, meta.endDate)[0]
+```
+
+Findings need the whole array, and calling `groupByExpiry` twice would do the
+same work twice on the busiest page here. Replace that one line with:
+
+```ts
+  const expiryGroups = groupByExpiry(commitmentReport.commitments, meta.endDate)
+  const nextCliff = expiryGroups[0]
+```
+
+Leave every use of `nextCliff` below it untouched.
+
+Then add this after that declaration:
 
 ```ts
   const optimizationSummary =
@@ -1150,14 +1166,16 @@ Add this after the existing `nextCliff` declaration:
   const findings = buildFindings({
     total,
     ...(priorTotal !== null ? { previousTotal: priorTotal } : {}),
-    // Elapsed days, not bucket count. A monthly-grain range has partial buckets
-    // at the ends and dividing by their number is the error §9 records twice.
+    // Elapsed days, not bucket count. `DateRange` is half-open — inclusive
+    // start, exclusive end — so this is exactly the length of the window. A
+    // monthly-grain range has partial buckets at each end, and dividing by
+    // their number is the error §9 records twice.
     days: daysUntil(range.end, range.start),
     current: currentCosts,
     previous: priorCosts,
     anomaliesInPeriod: anomaliesInRange,
     coverage: { totalCost: coverage.totalCost, fullyTaggedCost: coverage.fullyTaggedCost },
-    expiry: groupByExpiry(commitmentReport.commitments, meta.endDate),
+    expiry: expiryGroups,
     budgets,
     ...(optimizationSummary ? { optimization: optimizationSummary } : {}),
   })

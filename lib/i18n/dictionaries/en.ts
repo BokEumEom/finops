@@ -170,8 +170,13 @@ export const en = {
       'Said plainly so that the period which does need attention reads differently.',
     findingSpendMoved: (change: string, absolute: string, window: string) =>
       `Spend is ${change} against ${window} — ${absolute}.`,
-    findingDriver: (service: string, share: string, amount: string) =>
-      `${service} accounts for ${share} of that movement, ${amount}.`,
+    // Both drivers are shown together, one rising and one falling, so the
+    // direction cannot live in the share — that is a contribution and is always
+    // positive. Without the verb the two lines read as the same claim twice.
+    findingDriver: (service: string, share: string, amount: string, rose: boolean) =>
+      rose
+        ? `${service} accounts for ${share} of that movement — up ${amount}.`
+        : `${service} accounts for ${share} of that movement — down ${amount}.`,
     findingAnomaly: (count: number, impact: string) =>
       `${count} anomalies detected in this period, ${impact} of impact.`,
     findingCliff: (count: number, date: string, amount: string) =>
