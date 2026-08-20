@@ -315,3 +315,32 @@ describe('buildFindings — cost per unit', () => {
     expect(found).toEqual([])
   })
 })
+
+describe('buildFindings — a weight of zero is not a finding', () => {
+  it('says nothing when the metric covered no units', () => {
+    // Cost per order cannot have moved 12.5% across zero orders in any sense
+    // that costs money. Reported by the Task 5 implementer against its own fix.
+    const found = buildFindings(
+      input({
+        total: 0,
+        unitCost: { label: 'order', unit: 'orders', current: 0.45, previous: 0.4, volume: 0 },
+      }),
+    )
+
+    expect(found).toEqual([])
+  })
+
+  it('says nothing when the move rounds away to no money at all', () => {
+    // A nanodollar per order across one order. The floor cannot catch this,
+    // because an empty period has a floor of zero — which is the one case where
+    // the finding would be the only thing on the page.
+    const found = buildFindings(
+      input({
+        total: 0,
+        unitCost: { label: 'order', unit: 'orders', current: 0.4 + 1e-9, previous: 0.4, volume: 1 },
+      }),
+    )
+
+    expect(found).toEqual([])
+  })
+})

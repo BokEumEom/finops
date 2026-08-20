@@ -1058,19 +1058,33 @@ export function FindingList({
 }
 ```
 
-- [ ] **Step 2: Check the shared strings and types this assumes**
+- [ ] **Step 2: Add the one shared string that does not exist yet**
 
-Run: `bun run typecheck`
+Checked on 2026-08-20, so these are facts rather than guesses:
 
-Three things may not exist yet under these names. Fix whichever the compiler
-names, rather than guessing in advance:
+- `Dictionary` is exported from `lib/i18n/dictionaries/en.ts:635` as
+  `export type Dictionary = typeof en`. `Formatters` is exported from
+  `lib/format.ts`. Both import paths in the component above are correct as
+  written.
+- `t.common.viewDetail` **does not exist** and must be added. The `common`
+  section is at `lib/i18n/dictionaries/en.ts:105`.
 
-- `t.common.viewDetail` — if absent, add `viewDetail: 'View'` to the `common`
-  section of `en.ts` and `viewDetail: '보기'` to `ko.ts`.
-- `Dictionary` / `Formatters` — confirm the exported type names in
-  `lib/i18n/dictionaries/en.ts` and `lib/format.ts` and import whatever they
-  actually are. `getPageContext` returns both as `t` and `fmt`, so the types
-  exist somewhere.
+Add to the `common` section of `en.ts`:
+
+```ts
+    viewDetail: 'View',
+```
+
+And to `common` in `ko.ts`:
+
+```ts
+    viewDetail: '보기',
+```
+
+Note that `common.untagged` already exists in both dictionaries and reads
+`'Untagged'` / `'태그 없음'`. Do not add a second key for that concept; the
+finding sentence uses `findingUntagged`, which is separate copy in the
+`overview` section.
 
 `word-break: keep-all` on the sentence is deliberate: Korean breaks at any
 syllable by default, and this project has fixed that bug twice already.

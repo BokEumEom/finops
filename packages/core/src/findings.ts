@@ -270,10 +270,21 @@ function unitCost(input: FindingsInput): readonly Finding[] {
   // A per-unit figure is not comparable to the other weights until it is
   // multiplied by the units it applied to. Cost per order moves in fractions of
   // a cent; ranking that against a $40,000 swing needs both in the same money.
+  const weight = cents(Math.abs(metric.current - metric.previous) * metric.volume)
+
+  // No units means no money moved, whatever the per-unit figure did — and the
+  // rounding above can land on zero for a delta small enough. Either way this
+  // would be a finding claiming a percentage while weighing nothing, which
+  // ranks last by construction and says "$0" where the money goes. The floor
+  // catches it whenever the period has spend; it does not when the total is
+  // also zero, and that is exactly the empty account where a fabricated
+  // finding would be the only thing on the page.
+  if (weight <= 0) return []
+
   return [
     {
       code: 'unit-cost',
-      weight: cents(Math.abs(metric.current - metric.previous) * metric.volume),
+      weight,
       basis: 'period',
       label: metric.label,
       unit: metric.unit,
