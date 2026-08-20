@@ -116,8 +116,9 @@ it.
 
 ### The unit trap this avoids
 
-Two of the eight sources are **monthly rates** — the expiry cliff's monthly
-amount, and workload savings per month. The rest are **period totals**. Comparing
+Three of the eight sources are **monthly rates** — the expiry cliff's monthly
+amount, workload savings per month, and budgets, whose `monthlyLimit` and
+`actual` are monthly by construction. The rest are **period totals**. Comparing
 a monthly rate against 1% of a six-month total would understate the rate sources
 by a factor of six, and comparing the other way would overstate them.
 
@@ -148,7 +149,7 @@ not a $14,628 fact and writing it as one would invent a horizon nobody chose.
 | `anomaly` | summed impact of in-range anomalies | `period` |
 | `cliff` | monthly amount expiring | `monthly` |
 | `unallocated` | untagged + unmapped cost in the period | `period` |
-| `budget` | amount over, or forecast over, the limit | `period` |
+| `budget` | amount over, or forecast over, the limit | `monthly` |
 | `optimization` | total identified monthly saving | `monthly` |
 | `unit-cost` | absolute change in cost per unit × period volume | `period` |
 
