@@ -392,9 +392,13 @@ boundary actually rejects a provider import from the UI layer.
 
 **Deviations from the plan as written, and why:**
 
-- `packages/provider-conformance` is deferred to M2. Writing a conformance suite before
-  there is a single adapter to run it against produces a suite shaped by imagination
-  rather than by a real provider's edges.
+- `packages/provider-conformance` was deferred past M2 and **built at M6, before the
+  second adapter rather than after it.** The original reasoning — that a suite written
+  with no adapter to run it against is shaped by imagination — was right, and the
+  correction is that it should be written with *one* adapter to run it against and
+  none of the second. Written after Azure, it would have codified whatever Azure
+  happened to do. AWS passing all fourteen unchanged is the only evidence available
+  that the contract describes an adapter rather than describing AWS.
 - `packages/ui` was not split out. The chart primitives live in `components/chart`;
   extracting a package before a second consumer exists would be structure without a
   reason.
@@ -535,7 +539,7 @@ Not shipped:
 
 Not needed: the awslabs MCP server bridge. One SDK client covers it.
 
-### M5 — Unit economics — *partially shipped*
+### M5 — Unit economics ✅ complete · elasticity minus the diurnal half
 
 The differentiator, and the reason this is a FinOps tool rather than a cost viewer.
 
@@ -548,12 +552,24 @@ Shipped:
 - Coverage checking, so a period the metric only partly covers is marked rather than
   divided — the failure that makes this screen worse than not having it.
 
+- **Elasticity** — cost regressed against volume over the periods on screen,
+  reporting the always-on floor, the marginal cost of one more unit, the response
+  to traffic, and the fit. This section used to say elasticity needs hourly cost;
+  that was half right and the half it got wrong was the useful half. Hours are
+  needed to answer *when* a fleet scales — a workload running flat around the
+  clock and one that doubles at noon look identical if their daily totals track
+  daily traffic. Nothing beyond daily is needed to answer *whether* it scales,
+  and that is the question "how much of the bill is there whether or not anybody
+  uses the product" turns on. Three refusals do the real work: under eight
+  covered periods, volume that never varied, and a fit under 30% all return
+  nothing rather than a number — the same maths on unrelated data returns a
+  −0.52 elasticity and a $7,562 fixed floor, confidently.
+
 Not shipped:
 
-- **Elasticity** — does resource scaling track traffic? Needs hourly cost. Cost
-  Explorer exposes hourly only for the last 14 days and this adapter declares
-  `grains: ['daily','monthly']`, so a rolling window is reachable and a long
-  history is not without a FOCUS export.
+- **The diurnal half of elasticity.** Whether the fleet scales down at night.
+  Cost Explorer exposes hourly only for the last 14 days and this adapter
+  declares `grains: ['daily','monthly']`. Named on the card, not only here.
 - **Scheduled digests and alerts** to email/Slack/webhook. Tracked as M9; it is
   a delivery mechanism rather than a metric, and nothing here pushes anything yet.
 - **Revenue** as a metric. The format supports it; nothing validates that a
@@ -595,17 +611,52 @@ Not shipped:
 - **Retries.** Delivery is at-most-once per call. A scheduler that retries is the
   right place for that, and it does not need this process to remember anything.
 
-### M6 — Azure adapter (2 weeks) — *the extensibility proof*
+### M6 — Azure adapter ✅ complete · never run against a tenant
 
-- `provider-azure` via Cost Management Exports (FOCUS) + Query API.
-- Azure credential model mirrors AWS: Vercel OIDC federation → Azure AD workload identity.
-- Cross-provider unified views: one currency, one taxonomy, one allocation model.
-- **Gate:** passes the conformance suite with *zero* UI changes. If the UI needs edits,
-  the abstraction is wrong and we fix `core` rather than special-case Azure.
+The extensibility proof, and it turned out the proof needed building before the
+adapter did. `CostProvider` had said "an adapter is finished when it passes
+`@finops/provider-conformance`" since it was written, and that package did not
+exist — so "the interface is provider-neutral" and "the interface describes AWS"
+were indistinguishable claims.
 
-### M7 — Allocation mapping layer — *tag rules shipped*
+Shipped:
 
-Closes the gap named in §6.6 and §2, for tags.
+- **`@finops/provider-conformance`** — the contract as fourteen tests, written
+  against the interface and importing no adapter. It checks what a type cannot:
+  a bucket inside the range that was asked for, a group key that is the FOCUS
+  column rather than the provider's name for it, an amount that is never `NaN`,
+  and a question that is *refused* rather than answered with less than was asked.
+  **The AWS adapter passed all fourteen unchanged**, which is the only available
+  evidence that the suite describes an adapter rather than describing AWS.
+- **`provider-azure`** — Cost Management Query API → FOCUS, over `fetch`. No
+  Azure SDK: two endpoints do not justify a dependency heavier than everything
+  else here, and §9 of STATE already records a 65 MB one that reached every
+  function and was read by nothing.
+- **The registry gained a case and no screen changed**, which was the gate.
+
+Not shipped, and each declared rather than faked:
+
+- **Any run against a real tenant.** Everything here is exercised against a stub.
+  The translation is tested; the request bodies come from the published reference
+  and nothing has confirmed Cost Management accepts them.
+- **Cost Management Exports (FOCUS).** The Query API alone, which is why there is
+  no `ListCost` — public and contracted rates live in the price sheet, and
+  answering with actual cost would render every savings rate as 0%.
+- **Workload identity federation.** The plan said the credential model mirrors
+  AWS. It does not: this uses client credentials, and
+  `FINOPS_AZURE_CLIENT_SECRET` is a password where a role ARN was not. Entra
+  federation would restore parity and is the right next step.
+- **Cross-provider unified views.** Deliberately not built, and now a decision
+  rather than a gap — see
+  [ADR-0010](docs/adr/0010-a-second-provider-and-the-contract-between-them.md).
+  One provider at a time: merging two clouds means adding two currencies under
+  two billing calendars to produce one number that reconciles with neither
+  invoice. FOCUS makes it possible later; what is missing is a currency policy,
+  not a schema.
+
+### M7 — Allocation mapping layer ✅ complete
+
+Closes the gap named in §6.6 and §2.
 
 Shipped:
 
@@ -618,14 +669,32 @@ Shipped:
   figure would stay plausible while it changed.
 - **Untagged and unmapped cost are counted separately.** They need opposite fixes.
 
+- **Account rules**, as a fourth grouping on Allocation. They need nobody to have
+  tagged anything — against the seeded estate, allocating by team attributes
+  71.6% of $1,384,678 and by account 98.7% of the same figure — and several
+  accounts can resolve to one owner, which is the thing an account rule does that
+  a tag cannot. Grouped on `SubAccountId` rather than the name, because the whole
+  argument of this layer is that a grouping key must survive being renamed.
+- **Resource-id rules**, as `*` globs against the resource id, on the Coverage
+  screen beside untagged resources. That is the one place resource ids exist, and
+  it is where the rule is useful rather than a limitation: fifty untagged
+  resources is a backlog nobody owns, and the same list with "would map to
+  Delivery Dispatch" beside thirty of them is thirty tickets with an assignee.
+  **It never changes a figure** — a name is evidence of a convention, not of who
+  pays. Where two globs both match, the most specific wins, measured in literal
+  characters, so sorting the file cannot change the report.
+- **Commitment-benefit redistribution.** Under `EffectiveCost` the realized half
+  already lands correctly, amortized onto the workload that consumed it. The
+  unused half lands nowhere, because a charge with no usage carries no tag. It is
+  apportioned by the discount each owner actually received, on its own card
+  rather than in the breakdown: the pool is already inside the total, and it
+  rests on a proxy that an allocation must not.
+
 Not shipped:
 
-- **Account and resource-id rules.** `resolveEntity` accepts an account rule;
-  nothing passes one, because the Allocation screen groups by tag. Resource-id
-  patterns are not implemented.
-- **Commitment-benefit redistribution across teams.** Still distinct from the
-  untagged-cost strategies, and still unbuilt: a team covered by a Savings Plan it
-  did not buy shows the discount, and the team that bought it shows the bill.
+- **A cheaper basis than list-minus-effective.** The apportionment above uses
+  every discount, not only the committed kind. A per-owner commitment-coverage
+  figure needs a dimension Cost Explorer does not expose.
 - **A CMDB importer.** The format takes a CSV, which is what a CMDB exports, but
   the columns have to be renamed by hand. That may be all this ever needs.
 
@@ -732,8 +801,9 @@ green CI as a merge requirement.
 | Q1 | DCO sign-off or CLA for contributions? | M0.1 |
 | Q2 | Project name — `finops-dashboard` is descriptive but unmemorable and possibly contested on npm | Before v0.1.0 |
 | Q3 | Does self-hosting ever become a first-class target, or stay a permanent non-goal? | M3 |
-| Q4 | Multi-currency: normalize to one reporting currency, or preserve billing currency per row? FOCUS supports both | M1.1 |
+| Q4 | Multi-currency: normalize to one reporting currency, or preserve billing currency per row? FOCUS supports both. **No longer hypothetical.** Both sources now refuse to merge scopes that bill in different currencies, which is correct and is also the reason there is no cross-provider view: adding kroner to dollars produces a number, and the number is on every screen before anybody notices. A reporting currency needs a rate source, a rate *date* policy, and a decision about whether last quarter's report may change when rates do — the same effective-dating problem M7 solved for the org chart | A cross-provider view |
 | Q5 | Turso vs. Neon — **deferred 2026-08-20, with the question sharpened.** "Revisit with real data volumes" assumed M3's bulk plane. The writes actually blocked are not that: the M8 lifecycle is hundreds of small rows, the M10 audit sink is short append-only events. Volume is therefore answered and decides nothing; **three deploy targets** decide it. libSQL runs `file:` where the filesystem persists and `libsql://` only where it does not, keeping one dialect and a container that needs no account; Neon adds a second dialect beside the SQLite seed store and makes a self-hoster run Postgres to get a feature. Recommendation when picked up: libSQL behind an *optional* store, M8 lifecycle first | M8 lifecycle, or M3 |
+| Q6 | Which billing calendar governs a cross-provider period? AWS and Azure close months differently, and a "July" that means two different windows makes a merged total reconcile with neither invoice | A cross-provider view |
 
 ## 13. References
 

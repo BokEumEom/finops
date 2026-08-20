@@ -7,7 +7,7 @@ Keep it honest even when that is unflattering: the value of this file is that it
 can be trusted without re-reading the code. Update it whenever a milestone
 closes, a decision changes, or a known gap opens or closes.
 
-**Last updated:** 2026-08-20 · commit `b4df678`+
+**Last updated:** 2026-08-20 · commit `f659abd`+
 
 ---
 
@@ -15,10 +15,10 @@ closes, a decision changes, or a known gap opens or closes.
 
 | | |
 | --- | --- |
-| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · M4 commitments (§3) · M5 unit economics — minus elasticity (§3) · M7 allocation mapping — tag rules only (§3) · M8 workload optimization — minus lifecycle (§3) · M9 delivery — webhook only (§3) · **M10 authentication — OIDC SSO, viewer/admin** |
-| **Next up** | Overview findings shipped 2026-08-20 (§7 choice 1). Storage stays deferred; the remaining choices are in §7 |
+| **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · M4 commitments (§3) · **M5 unit economics — elasticity shipped 2026-08-20** · **M6 Azure adapter + provider conformance** · **M7 allocation mapping — tag, account and resource rules** · M8 workload optimization — minus lifecycle (§3) · M9 delivery — webhook only (§3) · M10 authentication — OIDC SSO, viewer/admin |
+| **Next up** | Everything in §7 that does not need a database is shipped. What is left is storage-dependent — the M8 lifecycle and the M10 audit sink — and storage stays deferred |
 | **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
-| **Tests** | 466 passing across 35 files |
+| **Tests** | 558 passing across 42 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
 
 ### Run it
@@ -57,11 +57,41 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
   Built as a layer above `buildDigest` so the digest can adopt it and the two
   surfaces stop being able to disagree. Design and plan in
   `docs/superpowers/specs/` and `docs/superpowers/plans/`.
-- **Two interchangeable data sources** behind one `CostSource` contract:
-  a seeded 111,162-row FOCUS dataset, and live AWS Cost Explorer.
+- **Small multiples on the Overview** — the Top-5 card toggles between five
+  overplotted lines on one money axis and five panels each scaled to its own
+  peak, with the peak printed as a one-tick axis so the rescaling cannot mislead.
+  The shared axis answers "how do these compare"; it cannot answer "how is each
+  one trending", because on the live account CloudWatch is an order of magnitude
+  above the rest and the others are flat lines along the bottom. Panels are
+  ordered by total, since once height says nothing about size, position is the
+  only thing left that does. Zero-based on purpose: scaling to each series'
+  minimum would fill the panel and turn a 20% drift into a cliff.
+- **Three interchangeable data sources** behind one `CostSource` contract:
+  a seeded 111,162-row FOCUS dataset, live AWS Cost Explorer, and live Azure
+  Cost Management.
 - **AWS adapter** — Cost Explorer → FOCUS. `NetAmortizedCost` → `EffectiveCost`.
   Capabilities declare the 14-day resource window and two-dimension group-by
   ceiling and *refuse* requests past them rather than truncating silently.
+- **Provider conformance (M6)** — `@finops/provider-conformance` is the contract
+  as fourteen tests, written against `CostProvider` and importing no adapter. It
+  checks the half a type cannot express: a bucket inside the range that was
+  asked for, a group key that is the FOCUS column rather than the provider's own
+  name for it, an amount that is never `NaN`, and — the important one — a
+  question that is *refused* rather than answered with less than was asked. The
+  AWS adapter passed all fourteen unchanged, which is the evidence the suite
+  describes an adapter and not AWS. Breaking it deliberately, by keying rows on
+  the Cost Explorer dimension instead of the FOCUS column, fails exactly one
+  test and the right one.
+- **Azure adapter (M6)** — Cost Management → FOCUS, over `fetch` with no Azure
+  SDK: two endpoints do not justify a dependency heavier than everything else
+  here. Three differences from Cost Explorer are structural and each carries a
+  test — amortized-versus-billed is the *dataset type* rather than the metric
+  name, rows are positional arrays whose column order is a property of the
+  response (so a continuation page is re-indexed, not trusted), and Cost
+  Management's end date is inclusive where every range here is half-open. What
+  it cannot answer is declared rather than faked: no `ListCost`, because
+  answering with actual cost would render every savings rate as 0%. **Never run
+  against a real tenant** — see §3.
 - **Credentials, host-aware** — Vercel exchanges its OIDC token; ECS/EKS/EC2 use
   the task, pod, or instance role; local uses the profile. Then cross-account
   `AssumeRole` + `ExternalId` everywhere. No access-key variable is read; a test
@@ -88,6 +118,15 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
   covers is marked and excluded from the headline rather than divided — business
   metrics lag cost, and dividing a full month of spend by two-thirds of its orders
   reports an efficiency collapse that never happened.
+- **Elasticity (M5)** — does the bill move when traffic does? Cost regressed
+  against volume over the periods already on the unit-economics screen, reporting
+  the always-on floor, the marginal cost of one more unit, and the response to
+  traffic. Three refusals are the design: under eight covered periods it declines,
+  volume that never varied declines, and below 30% fit it names no posture at all
+  — on deliberately unrelated numbers the same maths returns a −0.52 elasticity
+  and a $7,562 fixed floor, confidently. The horizon is named on the card because
+  the answer depends on it: the seeded estate reads 79% over 90 days and 94% over
+  12 months, since capacity is adjusted between months and not between days.
 - **Org mapping (M7)** — a tag value resolves to a stable entity *as of the charge
   date*, so a team that renames stays one row and today's reorg does not rewrite
   last quarter. Against the seeded estate, where `payments` retags to `billing` in
@@ -96,7 +135,26 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
   are refused at load, because which rule applied would otherwise depend on the
   order of lines in a file. Untagged and unmapped cost are counted separately —
   one needs somebody to tag a resource, the other needs somebody to update the
-  org chart, and one number for both hides which.
+  org chart, and one number for both hides which. **Three kinds of rule now
+  reach a screen.** Account rules give Allocation a fourth grouping that needs
+  nobody to have tagged anything — against the seeded estate, allocating by team
+  attributes 71.6% and by account 98.7%, of the same $1,384,678 — and several
+  accounts can resolve to one owner, which is the thing an account rule does
+  that a tag cannot. Resource rules are `*` globs against the resource id and
+  appear only on Coverage, beside untagged resources: a naming convention turns
+  a backlog nobody owns into tickets with an assignee, and it never changes a
+  figure, because a name is evidence of a convention rather than of who pays.
+  Where two globs both match, the most specific wins — measured in literal
+  characters, so sorting the file cannot change the report.
+- **Commitment waste, redistributed (M7)** — under `EffectiveCost` the realized
+  half of a commitment already lands right, amortized onto the workload that
+  consumed it. The unused half lands nowhere: a charge with no usage carries no
+  tag, so it sits in unallocated looking like a tagging problem nobody can fix,
+  because there is nothing to tag. It is apportioned by the discount each owner
+  actually received, on its own card rather than in the breakdown — the pool is
+  already inside the total, and it rests on a proxy, which an allocation must
+  not. $17,341 over six months on the seeded estate, the same figure
+  `/commitments` reports.
 - **Workload optimization (M8)** — the other half of optimization, and the half
   this tool did not have. Cost Optimization Hub read from the management account
   aggregates rightsizing, idle and unattached resources across the organization
@@ -107,7 +165,13 @@ bun run check                        # everything CI runs, minus cfn-lint and Do
   reversibility, then rank by savings — a list whose first item nobody takes is
   a list nobody reads twice.
 - **Scheduled digest (M9)** at `/api/digest` — the first thing here that reaches a
-  reader who did not open it. Spend, change, material movers, in-period anomalies,
+  reader who did not open it. **It reads the account the way the dashboard does**:
+  `buildDigest` calls `buildFindings`, and "quiet" means no finding cleared the
+  floor. It used to mean a spend move under 2%, no anomaly and no budget over —
+  defensible, and a different answer from the Overview's 1% money floor across
+  eight sources, so a 1.5% move beside a large expiry cliff was news on the
+  screen and silence in the mailbox. Closing that costs about six extra Cost
+  Explorer requests a run, each caught on its own. Spend, change, material movers, in-period anomalies,
   budgets over or forecast over, and cost per unit above the breakdown because
   whichever number is read first frames the rest. Says "nothing needs attention"
   when that is true, which is what buys credibility for the week it is not.
@@ -231,24 +295,26 @@ tense and it read as shipped.
 | **Recommendation lifecycle (acknowledge / snooze / dismiss)** | M8, unbuilt | The one thing in this project that genuinely needs writable state: "we looked at this and decided not to" is not derivable from anything. Recommendations are listed and forgotten, and a rejected one reappears every week looking new |
 | A missing findings line has four different meanings | Overview findings | No prior volume, an incompletely covered prior window, no prior cost, and a metric that genuinely did not move all render the same way: no line. `/unit-economics` distinguishes them by marking partial periods; the Overview has no affordance that does. Reported by the implementer against its own work |
 | An `unmapped` finding | Overview findings | The tag-coverage finding is `untagged` and counts only cost carrying no tag. Cost tagged with a value the org chart does not know is the larger number on the seeded estate — $548,237 against $189,403 — and needs the opposite fix. It gets its own code when the Overview loads mapping data, which today it does not |
-| The findings layer is not used by the digest | Overview findings | The whole argument for building it as a layer. M9 works today and adopting it is a separate change, so until then the two surfaces can still disagree at the edges — a 1.5% spend move beside a large expiry cliff is quiet to the digest and not quiet on the dashboard |
+| **Azure has never touched a real tenant** | M6 | The adapter passes the shared conformance suite against a stub, and the translation is tested. The request bodies are built from the published Query API reference, and nothing has verified that Cost Management accepts them. The monthly date column in particular is read by looking for whichever of three names is present, because the reference documents only the daily one |
+| Azure holds a client secret; AWS does not | M6 | ADR-0004 chose federated, short-lived credentials and there is deliberately no AWS access-key variable. `FINOPS_AZURE_CLIENT_SECRET` is a password for a service principal, and anybody who can read it can read the bill. Entra workload identity federation would restore parity and is unbuilt |
+| No cross-provider view | M6, by design | One provider at a time — AWS if configured, Azure otherwise ([ADR-0010](docs/adr/0010-a-second-provider-and-the-contract-between-them.md)). Merging would add two currencies under two billing calendars to produce one number that reconciles with neither invoice. FOCUS makes it possible later; what is missing is a currency policy, not a schema |
+| Azure reports no anomalies, budgets or commitments | M6 | Each is a different Azure API. Declared `false` in capabilities rather than returning empty, and commitments carry an `unsupported` gap code — an empty portfolio reads as "you have none", which is a clean bill of health for a question never asked |
+| Elasticity measures periods, not hours | M5 | Whether the fleet scales down at night is a different question: a workload running flat around the clock and one that doubles at noon look identical if their daily totals track daily traffic. Needs hourly cost, which Cost Explorer keeps for 14 days and this adapter does not declare. Said on the card, not only here |
+| Resource rules reach only the Coverage screen | M7 | Which is where resource ids exist. They never change an allocation — a name is evidence of a convention, not of who pays — and grouping cost by resource id would be 14-day-limited on AWS and enormous in cardinality anywhere |
+| Commitment waste is apportioned by a proxy | M7 | List minus effective is every discount, not only the committed kind. A per-owner commitment-coverage figure needs a dimension Cost Explorer does not expose. Labelled on the card, and it changes no allocation figure |
+| The digest costs about four times what it did | M9 | Tag coverage is one Cost Explorer query per required tag and the commitment report adds coverage and utilization calls, taking a run from roughly two billed requests to roughly eight. That is the price of the two surfaces agreeing; on a weekly schedule it is a few dollars a year |
 | Zero-savings recommendations are dropped, including real ones | M8 | `estimatedMonthlySavings <= 0` is filtered as noise. Account 571279452153 returns four ECS services where Compute Optimizer recommends halving 512 vCPU/1024 MB to 256/512 and prices the saving at **$0** — so four genuine rightsizings are absent, and the resource count excludes them. Understatement, not error; the alternative is $0 rows on a page about saving money |
 | **No audit of who read what** | M10, unbuilt | `currentPrincipal()` now returns a person, so the question is answerable — nothing records it. Needs a sink, and the storage decision behind it was taken on 2026-08-20: deferred, with the engine argument settled (§7) |
 | Sessions cannot be revoked individually | M10, by design | The session is a signed cookie, not a row (ADR-0009). Removing someone at the IdP stops a *new* session; the one in their browser lives out its TTL. Levers are `FINOPS_SESSION_TTL_HOURS` and rotating the signing secret, which signs everyone out |
 | Per-team scoping | M10, deferred | Every viewer sees every team's costs. A filter on every query in the product, and one that fails open shows one team another's bill while looking correct |
 | `getMeta` reports the currency last *observed*, not the account's | — | Every screen formats with it. A process that serves `getMeta` before any cost query still answers USD. Cost Explorer only reports a unit alongside an amount, and `getMeta` makes no billable call |
 | **Connections are env-var only** | see §5 | Adding an account needs a redeploy |
-| Account and resource-id mapping rules | M7, partial | `resolveEntity` accepts an account rule and no screen passes one: allocation groups by tag only. Resource-id patterns are not implemented at all |
-| Commitment-benefit redistribution across teams | M7, unbuilt | Still distinct from the shared-cost strategies that ship. A team covered by a Savings Plan it did not buy shows the discount; the team that bought it shows the bill |
 | No importer for any specific CMDB schema | M7, partial | The mapping format takes a CSV, which is what a CMDB exports — but the columns have to be renamed by hand |
-| Elasticity — does scaling track traffic? | M5, unbuilt | Needs hourly cost. Cost Explorer keeps hourly for 14 days and this adapter declares daily/monthly only |
 | Digest email, and per-team routing | M9, partial | One digest, one https webhook. Email needs a transport and credentials; routing by owner needs a destination per entity, which is a second config surface |
 | Digest delivery is at-most-once, with no retry | M9 | A scheduler that retries is the right place for it, and that needs no state here |
 | Metric `unit` and `label` are rendered as written | — | They come from the operator's CSV, so the dictionary cannot translate them: the seeded demo shows "order 1건당 비용" on a Korean page. Documented in `.env.example` as "write them in the language your team reads" |
 | Resource-level detail beyond 14 days | M3 | Coverage screen reports it as unavailable rather than empty |
-| `provider-conformance` suite | M6 | Deferred until Azure exists to test against |
 | Elasticity metrics | — | Only a seed-generator parameter, no screen |
-| Azure adapter | M6 | The extensibility claim is enforced but unproven |
 | No published container image | — | Users build it themselves; no registry, no tags, no SBOM |
 | MCP tool descriptions are English-only | — | The UI is translated; the agent-facing surface is not |
 | Locale is not in the URL | — | A shared link cannot force a language (deliberate — see i18n/locales.ts) |
@@ -314,16 +380,21 @@ said was the smaller of the two problems.
 ## 5. Why connections are environment variables
 
 `readAwsConfig()` reads `FINOPS_AWS_HUB_ROLE_ARN` and `FINOPS_AWS_ACCOUNTS` at
-startup. There is no UI to add an account, and adding one requires editing Vercel
-environment variables and redeploying.
+startup, and `readAzureConfig()` reads four more. There is no UI to add an
+account, and adding one requires editing environment variables and redeploying.
+
+One qualification since Azure landed: env-var configuration is no longer
+secret-free. A role ARN is useless without the identity permitted to assume it;
+`FINOPS_AZURE_CLIENT_SECRET` is a password. The argument below still holds for
+the AWS path and holds less well for the Azure one, which is the honest reading.
 
 This is a **direct consequence of having no database**. Writable configuration
 needs somewhere to persist, and M2 deliberately has no store — Vercel functions
 have no persistent filesystem, and the cache is not a database.
 
-It is not purely a limitation. Env-var config is auditable, has no secrets at
-rest in the application, cannot be changed by whoever reaches the URL, and
-survives a lost database. The cost is that it is not self-service.
+It is not purely a limitation. Env-var config is auditable, cannot be changed by
+whoever reaches the URL, and survives a lost database. It held no secrets at all
+until Azure, and holds one now. The cost is that it is not self-service.
 
 Options are compared in [ADR-0006](docs/adr/0006-connection-configuration.md).
 Short version: the hub role should stay a deploy-time environment variable (it is
@@ -415,34 +486,55 @@ a feature. The recommendation when this is picked up is libSQL behind an
 feature says so, the way an unenrolled Hub and a half-configured gate already do.
 Deferring costs little: `CostStore` exists for exactly this.
 
-Nothing remaining has a date. The open choices, in the order I would take them:
+**Everything that does not need a database shipped on 2026-08-20.** The list
+below was seven open choices and one deferral; it is one deferral now.
 
-1. ~~**Overview redesign**~~ — **shipped 2026-08-20, as one third of what it
-   said.** Reading it back against the code found the other two thirds already
-   delivered: the waterfall is the contribution card on `/changes`, and the
-   argument for small multiples — "stacked bars cannot show a single service's
-   trend" — was answered by the Top-5 `MultiLine` card. Only the findings list
-   was genuinely unbuilt, so only that was built. Small multiples remain a real
-   improvement where five series differ wildly in magnitude, which the live
-   account does; that is now its own line rather than a third of a stale one.
-2. **M7's remainder** — account rules reach no screen, resource-id patterns are
-   unimplemented, and commitment-benefit redistribution is unbuilt. The tag half
-   shipped 2026-08-19.
-3. **M5 elasticity** — the one part of M5 that did not ship. Needs hourly cost,
-   which means the adapter has to declare a grain it currently refuses, and Cost
-   Explorer keeps hourly for 14 days.
-4. **M6 Azure adapter**, with the `provider-conformance` suite it was deferred
-   for. The extensibility claim is enforced by the boundary lint and unproven by
-   any second provider.
+1. ~~**Overview redesign**~~ — shipped, as one third of what it said. The other
+   two thirds were already delivered: the waterfall is the contribution card on
+   `/changes`, and the small-multiples argument had its own line below.
+2. ~~**M7's remainder**~~ — **shipped.** Account rules reach the Allocation
+   screen as a fourth grouping, resource-id globs reach the Coverage screen
+   beside untagged resources, and commitment waste is charged to whoever the
+   commitment paid for. §3 records what each of the three does *not* do.
+3. ~~**M5 elasticity**~~ — **shipped, and not the way this line said.** It
+   claimed elasticity needs hourly cost. Part of it does — whether the fleet
+   scales down at night is a question about hours — and that part is still
+   unbuilt and now says so on the screen. The rest needs nothing new: regressing
+   cost against volume across the days already queried says how much of the bill
+   is there whether or not anybody uses the product, which is the number the
+   tool could not produce before.
+4. ~~**M6 Azure adapter**~~ — **shipped, with the conformance suite first.** The
+   suite is the deliverable: `CostProvider` had promised one since it was
+   written, and until it existed "the interface is provider-neutral" and "the
+   interface describes AWS" were indistinguishable. AWS passed all fourteen
+   tests unchanged. Azure passes them too, against a stub, and has never touched
+   a tenant — §3 and [ADR-0010](docs/adr/0010-a-second-provider-and-the-contract-between-them.md).
 5. ~~**Authentication**~~ — shipped as M10.
-6. **Top-5 small multiples** — separate panels on a shared axis instead of five
-   overplotted lines. Worth doing where magnitudes differ by an order of
-   magnitude, which is the live account exactly: CloudWatch dominates and the
-   rest are unreadable beneath it.
-7. **The digest adopting the findings layer**, which is why it was built as a
-   layer. Closes the last way the two surfaces can disagree.
-8. **Storage-dependent work** — M8 lifecycle, M10 audit. Deferred above, not
-   dropped.
+6. ~~**Top-5 small multiples**~~ — **shipped as a second encoding rather than a
+   replacement.** This line said "separate panels on a shared axis", and a
+   shared axis would not have fixed anything: a $200 service drawn on a $9,000
+   axis is a flat line whether or not it has a panel to itself. Each panel is
+   scaled to its own peak and prints it.
+7. ~~**The digest adopting the findings layer**~~ — **shipped.** One floor, one
+   ranking, one answer to "does this week need attention", on the screen and in
+   the webhook, from the same function.
+8. **Storage-dependent work** — M8 lifecycle, M10 audit. The only thing left,
+   deferred above rather than dropped, and the recommendation when it is picked
+   up is libSQL behind an optional store with the M8 lifecycle as the first
+   consumer.
+
+**What to do next, if anything.** Nothing on this list is unblocked except item
+8, and item 8 was deliberately deferred with the reasoning above. The most
+valuable work that is *not* on the list, in the order I would take it:
+
+- **Point the Azure adapter at a real tenant.** Everything else here has been
+  verified against account 571279452153 and found defects that mocks could not.
+  This has not, and §3 says so in four rows.
+- **A cross-provider currency policy**, which is what a genuine multi-cloud view
+  needs and a schema cannot supply.
+- **The `unmapped` finding** (§3) — the Overview counts untagged cost and not
+  cost tagged with a value the org chart does not know, which is the larger
+  number on the seeded estate.
 
 **Counter-argument, now settled:** §4 was a live exposure rather than a future
 cost, and it came first. What remains of it is narrower — an unconfigured
@@ -470,6 +562,7 @@ longer blocked on identity, only on the storage that an audit sink also needs.
 | [0007](docs/adr/0007-portable-deployment.md) | Hosting is configuration, not architecture; credentials branch on the host |
 | [0008](docs/adr/0008-commitments-and-the-permissions-they-cost.md) | Commitments on FOCUS 1.4 vocabulary; three `Describe*` actions added |
 | [0009](docs/adr/0009-authentication.md) | OIDC in the app, not a trusted proxy header; session is a signed cookie; two roles split on mutation |
+| [0010](docs/adr/0010-a-second-provider-and-the-contract-between-them.md) | The provider contract is a test suite, not a type; one provider at a time, never merged |
 
 Open questions live in [PLAN.md §12](PLAN.md).
 
@@ -514,6 +607,13 @@ running something rather than by reading it.
 | `toProviderError` re-wrapped an already-classified error | A `budget_exceeded` refusal came back as a generic `upstream` failure — "AWS is broken" instead of "this deployment declined to spend". Found by a test asserting the kind, not by reading the code. |
 | Rendered "vs the previous 30 30 days" | The sentence interpolated the count and was also handed a unit string that already contained it. Both arguments were correctly-typed strings, so nothing failed — found by reading the page in a browser. |
 | The read-only IAM checker flagged `aws:SourceAccount` | A condition key, not an action. Same class of error as the `ce:` regression, in the opposite direction: over-matching instead of under-matching. Fixed by namespace, not by allowlisting one string. |
+| Budgets were the only finding source that could emit a line per row | Six over or forecast over on the seeded estate, three clearing the floor — so a summary of eleven items spent three of them saying the same thing about different teams, directly above a Budgets section listing all six. Only visible by rendering it; the live account has no budgets configured at all. |
+| The Korean digest headlined "Effective cost" | The FOCUS column's English name rather than the dictionary. Every figure translated except the one saying what they are. Found by writing a test that paired a Korean dictionary with English formatters — the test was wrong, and the defect beside it was real. |
+| The commitments page chose its gap sentence with a ternary | Every code it did not name fell through to the reservation-utilization paragraph. Adding a third gap for Azure would have explained itself as the wrong thing while typechecking perfectly. It is a `Record` over the union now, so a fourth code fails to compile until it has something to say. |
+| A conformance test that describes the first implementation proves nothing | The suite was written against `CostProvider` before Azure existed, and AWS passed all fourteen unchanged — which is the only evidence available that it describes an adapter rather than describing AWS. Deliberately breaking the AWS group keys fails exactly one test, and the right one. |
+| An existing test used `resource` as its example of an unknown match kind | It became a known kind, so the test kept passing while testing nothing. A test whose subject quietly becomes valid is worse than a deleted one, because the suite still counts it. |
+| Least squares through unrelated numbers is confident and wrong | On deliberately noise-shaped data the elasticity fit returns −0.52 and a $7,562 always-on floor, to four decimal places. Every figure on a FinOps screen is believed by default, so the fit is checked before any posture is named. |
+| Small multiples on a shared axis fix nothing | The plan said "separate panels on a shared axis". A $200 service drawn on a $9,000 axis is a flat line whether or not it has a panel to itself — separating without rescaling moves the problem rather than solving it. |
 | Every dropdown list was invisible in dark mode | `appearance: none` takes a `<select>` out of native widget rendering, and Chromium then paints the popup with the element's own background — which was `none`, i.e. transparent, i.e. white — under `color: var(--ink)`, which is also white. `color-scheme: dark` on the root does not rescue it; it only sets the UA default an explicit background overrides. Closed, the control looked perfect; the bug only existed while the list was open, which no screenshot captures. |
 | Monthly windows always ended in a stub | Billing data ends today, so a monthly range anchored on the dataset end put a month-to-date bucket beside complete ones. On the 18th, August held eighteen days and drew as a collapse. Every month-over-month figure inherited it — and the change page's *comparison* became "16 Aug → 17 Aug", which is arithmetically correct and useless. Monthly ranges stop at the last finished month now; month-to-date lives on the daily presets, where a short final bar is expected. |
 | Rolling monthly presets counted days, not months | "Last 12 months" was 365 days back from today, so it started mid-month and had a partial bucket at *each* end. Counted in calendar months it cannot. |

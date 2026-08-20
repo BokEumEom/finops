@@ -3,14 +3,18 @@
 Open-source, provider-agnostic cloud cost visibility and allocation, built on the
 [FOCUS](https://focus.finops.org/focus-specification/) specification.
 
-AWS first — but every screen reads FOCUS rows and nothing else, so adding Azure is
-writing one adapter, not rewriting the dashboard.
+Every screen reads FOCUS rows and nothing else, so adding a cloud is writing one
+adapter rather than rewriting the dashboard. That was a claim until 2026-08-20;
+adding Azure changed the registry, one config reader, and no screen.
 
-> **Status: milestone 4.** AWS is live — Cost Explorer with no stored credential
-> and no database. Eight screens including commitment expiry, coverage, and loss
-> structure. English and Korean. Runs under Docker, on AWS, or on Vercel. With
-> nothing configured it uses a generated dataset and says so on every screen.
-> See [PLAN.md](PLAN.md).
+> **Status: eleven screens, two providers, no database.** AWS Cost Explorer and
+> Azure Cost Management, both behind one contract that a shared conformance suite
+> holds them to — though the Azure adapter has never run against a real tenant.
+> Single sign-on, commitment expiry, coverage, unit economics and elasticity, a
+> scheduled digest, and an MCP endpoint. English and Korean. Runs under Docker,
+> on AWS, or on Vercel. With nothing configured it uses a generated dataset and
+> says so on every screen. What is deliberately unbuilt is in
+> [STATE.md](STATE.md) §3; the plan is [PLAN.md](PLAN.md).
 
 ---
 
@@ -107,7 +111,9 @@ app/                  Next.js App Router — dashboard + MCP endpoint
 lib/                  View state, formatting, colour, source resolution
 packages/focus/       FOCUS 1.2 schema and types        ← the only cost vocabulary
 packages/core/        Allocation, commitments, CostSource + CostProvider contracts
-packages/provider-aws/  Cost Explorer adapter + host-aware credential chain
+packages/provider-aws/    Cost Explorer adapter + host-aware credential chain
+packages/provider-azure/  Cost Management adapter (never run against a tenant)
+packages/provider-conformance/  The adapter contract, as tests both must pass
 packages/registry/    Composition root — the only place that names a provider
 packages/store/       libSQL driver for the seeded dataset
 packages/seed/        Synthetic dataset generator
@@ -117,7 +123,15 @@ packages/seed/        Synthetic dataset generator
 downstream knows what a "Linked Account" or a "Subscription" is — it sees
 `SubAccountId`. That is what makes provider extension a bounded task rather than a
 rewrite, and the claim is enforced rather than asserted: `app/` may not import a
-provider package, and the Azure adapter has to merge with zero UI changes.
+provider package, and adding the Azure adapter changed the registry, one config
+reader, and no screen.
+
+The enforcement is two things, and the second one is newer. A lint policy checks
+imports; `@finops/provider-conformance` checks behaviour — a bucket inside the
+range that was asked for, a group key that is the FOCUS column rather than the
+provider's name for it, and a question that is *refused* rather than answered
+with less than was asked. Both adapters pass the same fourteen tests. Azure has
+never run against a real tenant, which STATE.md §3 says in four rows.
 
 **Seed mode is permanent.** It is not a placeholder that disappears once AWS is
 wired up — it stays the contributor and demo path, so the project can be developed
