@@ -209,8 +209,8 @@ export function buildFindings(input: FindingsInput): readonly Finding[] {
     monthly: monthlyRate(input.total, input.days) * MOVER_FLOOR,
   }
 
-  // `filter` returns a fresh array, so `sort` has something of its own to
-  // mutate. Removing this copy would sort the caller's data.
+  // `sort` mutates, and is allowed to here: `found` is built from spreads in
+  // this function, so it aliases nothing the caller holds.
   return found
     .filter((finding) => finding.weight >= floor[finding.basis])
     .sort((a, b) => sortKey(b, input.days) - sortKey(a, input.days))
