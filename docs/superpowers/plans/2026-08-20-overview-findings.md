@@ -94,6 +94,15 @@ git commit -m "refactor(core): export MOVER_FLOOR so a second surface can share 
 
 ## Task 2: The types and the two-basis floor
 
+> **Amended after review (2026-08-20).** Task 2 shipped as `d853636` and was then
+> corrected. Review found that the floor was basis-aware while the sort was not,
+> so the same account reordered itself when the range changed — the code block
+> below predates the fix. What shipped additionally has: a `sortKey` converting
+> every weight to monthly-equivalent for ordering only; `FindingCode` derived as
+> `Finding['code']` rather than hand-listed; the `unallocated` code renamed
+> `untagged`; and an inert `Math.max(0, total)` clamp removed. Read
+> `packages/core/src/findings.ts` for the current shape, not this block.
+
 This is the task that locks the machinery. It implements `spend-moved` only —
 one source is enough to prove the filter and the sort, and the remaining sources
 are additions rather than changes.
@@ -186,7 +195,7 @@ export type FindingCode =
   | 'driver'
   | 'anomaly'
   | 'cliff'
-  | 'unallocated'
+  | 'untagged'
   | 'budget'
   | 'optimization'
   | 'unit-cost'
@@ -223,7 +232,7 @@ export type Finding =
       readonly count: number
       readonly monthlyAmount: number
     })
-  | (Weighted & { readonly code: 'unallocated'; readonly ratio: number; readonly amount: number })
+  | (Weighted & { readonly code: 'untagged'; readonly ratio: number; readonly amount: number })
   | (Weighted & {
       readonly code: 'budget'
       readonly name: string
@@ -403,8 +412,24 @@ describe('buildFindings — monthly basis', () => {
       }),
     )
 
-    // $40,000 of period movement outranks a $2,000/month cliff. Weights are
-    // never converted between bases; they are compared as reported.
+    // $40,000 over 182 days is $6,690/month, which outranks a $2,000/month
+    // cliff. The sort key is monthly-equivalent for both, so this order does
+    // not depend on the range the reader happens to have selected.
+    expect(found.map((f) => f.code)).toEqual(['spend-moved', 'cliff'])
+  })
+
+  it('keeps that order when the same account is read over one week', () => {
+    // Same run rate, same cliff, a seventh of the window. A basis-blind sort
+    // would flip these; the monthly-equivalent key cannot.
+    const found = buildFindings(
+      input({
+        total: 23_000,
+        days: 7,
+        previousTotal: 21_500,
+        expiry: [expiryGroup({ monthlyCommitment: 2_000 })],
+      }),
+    )
+
     expect(found.map((f) => f.code)).toEqual(['spend-moved', 'cliff'])
   })
 })
@@ -480,7 +505,7 @@ git commit -m "feat(core): monthly-basis findings, measured against a monthly to
 
 ## Task 4: The period-basis sources
 
-Drivers, anomalies, unallocated cost, and budgets. Note that **budgets are
+Drivers, anomalies, untagged cost, and budgets. Note that **budgets are
 monthly** — `Budget.monthlyLimit` and `Budget.actual` are monthly by
 construction, so a budget overrun is a monthly-basis finding despite arriving
 with the period sources.
@@ -557,12 +582,12 @@ describe('buildFindings — period sources', () => {
     expect(found[0]).toMatchObject({ code: 'anomaly', count: 2, impact: 7_000 })
   })
 
-  it('separates unallocated cost from the total it is a share of', () => {
+  it('separates untagged cost from the total it is a share of', () => {
     const found = buildFindings(
       input({ total: 100_000, coverage: { totalCost: 100_000, fullyTaggedCost: 70_000 } }),
     )
 
-    expect(found[0]).toMatchObject({ code: 'unallocated', amount: 30_000, ratio: 0.3 })
+    expect(found[0]).toMatchObject({ code: 'untagged', amount: 30_000, ratio: 0.3 })
   })
 
   it('treats a budget as monthly, because its limit is', () => {
@@ -662,7 +687,7 @@ function anomalies(input: FindingsInput): readonly Finding[] {
   ]
 }
 
-function unallocated(input: FindingsInput): readonly Finding[] {
+function untagged(input: FindingsInput): readonly Finding[] {
   const coverage = input.coverage
   if (coverage === undefined || coverage.totalCost <= 0) return []
 
@@ -671,7 +696,7 @@ function unallocated(input: FindingsInput): readonly Finding[] {
 
   return [
     {
-      code: 'unallocated',
+      code: 'untagged',
       weight: amount,
       basis: 'period',
       ratio: amount / coverage.totalCost,
@@ -709,7 +734,7 @@ Replace the `found` array in `buildFindings` with the full set:
     ...drivers(input),
     ...anomalies(input),
     ...cliff(input),
-    ...unallocated(input),
+    ...untagged(input),
     ...budgets(input),
     ...optimization(input),
   ]
@@ -724,7 +749,7 @@ Expected: PASS — 13 tests.
 
 ```bash
 git add packages/core/src/findings.ts packages/core/src/findings.test.ts
-git commit -m "feat(core): drivers, anomalies, unallocated cost and budget overruns"
+git commit -m "feat(core): drivers, anomalies, untagged cost and budget overruns"
 ```
 
 ---
@@ -945,7 +970,7 @@ const HREF: Record<Finding['code'], string> = {
   driver: '/changes',
   anomaly: '/anomalies',
   cliff: '/commitments',
-  unallocated: '/allocation',
+  untagged: '/allocation',
   budget: '/budgets',
   optimization: '/optimization',
   'unit-cost': '/unit-economics',
@@ -973,7 +998,7 @@ function sentence(finding: Finding, t: Dictionary, fmt: Formatters, window: stri
         finding.endDate,
         fmt.currency(finding.monthlyAmount),
       )
-    case 'unallocated':
+    case 'untagged':
       return t.overview.findingUnallocated(fmt.percent(finding.ratio), fmt.currency(finding.amount))
     case 'budget':
       return t.overview.findingBudget(

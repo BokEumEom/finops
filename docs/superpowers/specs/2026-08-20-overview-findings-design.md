@@ -62,35 +62,31 @@ the same way: return the fact, render the language.
 `Finding` is therefore a discriminated union carrying codes and numbers only.
 
 ```ts
-export type FindingCode =
-  | 'spend-moved'
-  | 'driver'
-  | 'anomaly'
-  | 'cliff'
-  | 'unallocated'
-  | 'budget'
-  | 'optimization'
-  | 'unit-cost'
-
 /** Which total this finding's amount is comparable against. See "Materiality". */
 export type FindingBasis = 'period' | 'monthly'
 
-interface FindingBase {
-  readonly code: FindingCode
+interface Weighted {
   /** Always currency, always positive. The common scale every finding ranks on. */
   readonly weight: number
   readonly basis: FindingBasis
 }
 
+/**
+ * Derived from the union, never written out beside it. A hand-kept list agrees
+ * on the day it is written and has nothing enforcing it afterwards, and the
+ * dictionary is keyed off this — so drift ends as a finding with no sentence.
+ */
+export type FindingCode = Finding['code']
+
 export type Finding =
-  | (FindingBase & { code: 'spend-moved'; change: number; absolute: number })
-  | (FindingBase & { code: 'driver'; service: string; shareOfChange: number; change: number })
-  | (FindingBase & { code: 'anomaly'; count: number; impact: number })
-  | (FindingBase & { code: 'cliff'; endDate: string; count: number; monthlyAmount: number })
-  | (FindingBase & { code: 'unallocated'; ratio: number; amount: number })
-  | (FindingBase & { code: 'budget'; name: string; overBy: number; breached: boolean })
-  | (FindingBase & { code: 'optimization'; amount: number; quickWinAmount: number })
-  | (FindingBase & { code: 'unit-cost'; label: string; unit: string; change: number })
+  | (Weighted & { code: 'spend-moved'; change: number; absolute: number })
+  | (Weighted & { code: 'driver'; service: string; shareOfChange: number; change: number })
+  | (Weighted & { code: 'anomaly'; count: number; impact: number })
+  | (Weighted & { code: 'cliff'; endDate: string; count: number; monthlyAmount: number })
+  | (Weighted & { code: 'untagged'; ratio: number; amount: number })
+  | (Weighted & { code: 'budget'; name: string; overBy: number; breached: boolean })
+  | (Weighted & { code: 'optimization'; amount: number; quickWinAmount: number })
+  | (Weighted & { code: 'unit-cost'; label: string; unit: string; change: number })
 ```
 
 The Korean dictionary is typed as the English one, so adding a code without
@@ -109,10 +105,11 @@ it.
    The threshold is `MOVER_FLOOR`, which `digest.ts` currently declares as a
    module-private constant. It gets exported and imported rather than copied: a
    second `0.01` in a second file is two thresholds that agree today.
-2. **Sort.** Everything past the filter ranks by `weight`, descending,
-   regardless of kind. Findings are not grouped by type — grouping would decide
-   for the reader that a budget matters more than an anomaly, which depends
-   entirely on the amounts.
+2. **Sort.** Everything past the filter ranks by money, descending, regardless
+   of kind. Findings are not grouped by type — grouping would decide for the
+   reader that a budget matters more than an anomaly, which depends entirely on
+   the amounts. The **sort key is monthly-equivalent** for every finding, for
+   the reason in the next section.
 
 ### The unit trap this avoids
 
@@ -136,9 +133,19 @@ matching total:
   total**, derived from elapsed days rather than bucket count, which is how
   `commitment.ts` already computes a monthly rate.
 
-`weight` is never converted between bases. A monthly finding's weight is monthly
-and is rendered as a monthly figure, because a cliff that costs $2,438/month is
-not a $14,628 fact and writing it as one would invent a horizon nobody chose.
+**The sort has to be range-invariant too, and only the sort key is converted.**
+A basis-aware floor with a basis-blind sort reorders the same account when
+somebody moves the date picker: over six months a $40,000 swing outranks a
+$2,000/month cliff, and over one week the swing is $1,500 while the cliff has
+not changed at all. Both orderings are defensible and they cannot both answer
+"what stands out". So the sort key is monthly-equivalent for every finding —
+`monthlyRate(weight, days)` for period findings, `weight` as-is for monthly
+ones.
+
+`weight` itself is never converted, and is always rendered in the basis it was
+reported in. A cliff costing $2,438/month is not a $14,628 fact, and writing it
+as one would invent a horizon nobody chose. The conversion exists to order the
+list, not to restate the numbers in it.
 
 ### Weight per code
 
@@ -148,7 +155,7 @@ not a $14,628 fact and writing it as one would invent a horizon nobody chose.
 | `driver` | that service's absolute change | `period` |
 | `anomaly` | summed impact of in-range anomalies | `period` |
 | `cliff` | monthly amount expiring | `monthly` |
-| `unallocated` | untagged + unmapped cost in the period | `period` |
+| `untagged` | cost carrying no tag, in the period | `period` |
 | `budget` | amount over, or forecast over, the limit | `monthly` |
 | `optimization` | total identified monthly saving | `monthly` |
 | `unit-cost` | absolute change in cost per unit × period volume | `period` |
@@ -179,7 +186,7 @@ An empty card and a quiet card are different claims. The first reads as broken.
 ## Every finding links to the screen that answers it
 
 `driver` → `/changes` · `anomaly` → `/anomalies` · `cliff` → `/commitments` ·
-`unallocated` → `/allocation` · `budget` → `/budgets` · `optimization` →
+`untagged` → `/allocation` · `budget` → `/budgets` · `optimization` →
 `/optimization` · `unit-cost` → `/unit-economics` · `spend-moved` → `/changes`.
 
 The href is not part of the `Finding` type — it is a presentation concern and
@@ -289,3 +296,11 @@ Missing translations are caught by the typechecker, not by a test.
   five series have very different magnitudes, which the live account does
   (CloudWatch dominates). Not part of this work.
 - **Per-team findings**, which need the per-team scoping that M10 deferred.
+- **An `unmapped` finding.** This design originally called the tag-coverage
+  finding `unallocated` and described it as untagged *plus* unmapped cost. §9
+  records why that is wrong: cost with no tag and cost tagged with a value the
+  org chart does not know need opposite fixes — tag a resource, versus update a
+  mapping — and the seeded estate holds $189,403 of the first against $548,237
+  of the second, which is not a rounding difference. The code is `untagged` and
+  counts only the first. `unmapped` is a second finding when the Overview loads
+  mapping data, which today it does not.

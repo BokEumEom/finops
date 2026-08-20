@@ -23,15 +23,15 @@ import type { ExpiryGroup } from './commitment'
  * page twice in this project.
  */
 
-export type FindingCode =
-  | 'spend-moved'
-  | 'driver'
-  | 'anomaly'
-  | 'cliff'
-  | 'unallocated'
-  | 'budget'
-  | 'optimization'
-  | 'unit-cost'
+/**
+ * Derived from the union rather than written twice.
+ *
+ * A hand-maintained list beside the union agrees on the day it is written and
+ * has nothing enforcing it afterwards: a ninth arm would carry a discriminant
+ * this type does not contain, silently. The dictionary is keyed off this, so
+ * the drift would end as a finding with no sentence.
+ */
+export type FindingCode = Finding['code']
 
 /**
  * Which total this finding's weight is comparable against.
@@ -65,7 +65,11 @@ export type Finding =
       readonly count: number
       readonly monthlyAmount: number
     })
-  | (Weighted & { readonly code: 'unallocated'; readonly ratio: number; readonly amount: number })
+  // `untagged`, not `unallocated`. Cost with no tag and cost tagged with a value
+  // the org chart does not know are different gaps needing opposite fixes — tag
+  // a resource, versus update a mapping — and the seeded estate has $189,403 of
+  // the first against $548,237 of the second. One bucket for both says neither.
+  | (Weighted & { readonly code: 'untagged'; readonly ratio: number; readonly amount: number })
   | (Weighted & {
       readonly code: 'budget'
       readonly name: string
@@ -131,6 +135,24 @@ function spendMoved(input: FindingsInput): readonly Finding[] {
 }
 
 /**
+ * Put every weight on one scale, in dollars per month.
+ *
+ * The filter is basis-aware and the sort has to be too, or the same account
+ * reorders itself when somebody moves the date picker: over six months a
+ * $40,000 swing outranks a $2,000/month cliff, and over one week the swing is
+ * $1,500 and the cliff has not changed at all. Both orderings are defensible
+ * and they cannot both be the answer to "what stands out", so the comparison is
+ * made range-invariant instead.
+ *
+ * Only the sort key is converted. `weight` stays in the basis it was reported
+ * in, because a cliff costing $2,438/month is not a $14,628 fact and rendering
+ * it as one would invent a horizon nobody chose.
+ */
+function sortKey(finding: Finding, days: number): number {
+  return finding.basis === 'monthly' ? finding.weight : monthlyRate(finding.weight, days)
+}
+
+/**
  * Materiality is the filter; money is the sort.
  *
  * The same rule the quick-wins list arrived at. A rank alone is not a filter —
@@ -142,14 +164,17 @@ function spendMoved(input: FindingsInput): readonly Finding[] {
 export function buildFindings(input: FindingsInput): readonly Finding[] {
   const found: readonly Finding[] = [...spendMoved(input)]
 
-  // A period with no spend has no scale to be material against, so nothing is
-  // filtered rather than everything being. Same choice as `digest.material`.
-  const floor: Record<FindingBasis, number> = {
-    period: Math.max(0, input.total) * MOVER_FLOOR,
-    monthly: monthlyRate(Math.max(0, input.total), input.days) * MOVER_FLOOR,
+  // A period with no spend has no scale to be material against, so every floor
+  // is zero and nothing is filtered rather than everything being. Same choice
+  // as `digest.material`, reached the same way: by arithmetic, not a guard.
+  const floor: Readonly<Record<FindingBasis, number>> = {
+    period: input.total * MOVER_FLOOR,
+    monthly: monthlyRate(input.total, input.days) * MOVER_FLOOR,
   }
 
-  return [...found]
+  // `filter` returns a fresh array, so `sort` has something of its own to
+  // mutate. Removing this copy would sort the caller's data.
+  return found
     .filter((finding) => finding.weight >= floor[finding.basis])
-    .sort((a, b) => b.weight - a.weight)
+    .sort((a, b) => sortKey(b, input.days) - sortKey(a, input.days))
 }

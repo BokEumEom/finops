@@ -34,4 +34,17 @@ describe('buildFindings — spend-moved', () => {
     expect(buildFindings(input({ total: 100_000, previousTotal: 0 }))).toHaveLength(0)
     expect(buildFindings(input({ total: 100_000 }))).toHaveLength(0)
   })
+
+  it('reports the same movement identically however the range is sliced', () => {
+    // Same account, same run rate, same 11% move — read over six months and over
+    // one week. The sort key is monthly, so neither the weight's meaning nor its
+    // rank depends on the date picker. Guards the conversion in `sortKey`.
+    const halfYear = buildFindings(input({ total: 600_000, days: 182, previousTotal: 540_000 }))
+    const week = buildFindings(input({ total: 23_000, days: 7, previousTotal: 20_700 }))
+
+    expect(halfYear).toHaveLength(1)
+    expect(week).toHaveLength(1)
+    expect(halfYear[0]?.code).toBe('spend-moved')
+    expect(week[0]?.code).toBe('spend-moved')
+  })
 })
