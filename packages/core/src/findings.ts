@@ -134,6 +134,43 @@ function spendMoved(input: FindingsInput): readonly Finding[] {
   ]
 }
 
+function cliff(input: FindingsInput): readonly Finding[] {
+  // Soonest first, and only the soonest. Commitments bought together expire
+  // together, which is why the exposure is a date rather than a list.
+  const next = input.expiry?.[0]
+  if (next === undefined || next.monthlyCommitment <= 0) return []
+
+  return [
+    {
+      code: 'cliff',
+      weight: next.monthlyCommitment,
+      basis: 'monthly',
+      endDate: next.endDate,
+      count: next.commitments.length,
+      monthlyAmount: next.monthlyCommitment,
+    },
+  ]
+}
+
+function optimization(input: FindingsInput): readonly Finding[] {
+  const report = input.optimization
+  if (report === undefined || report.identifiedMonthly <= 0) return []
+
+  // Weighted on the whole opportunity, not the quick-win subset. The weight
+  // measures how big the thing is; the sentence says how much is reachable this
+  // week. Ranking on the reachable part would hide a second judgement inside
+  // the first.
+  return [
+    {
+      code: 'optimization',
+      weight: report.identifiedMonthly,
+      basis: 'monthly',
+      amount: report.identifiedMonthly,
+      quickWinAmount: report.quickWinMonthly,
+    },
+  ]
+}
+
 /**
  * Put every weight on one scale, in dollars per month.
  *
@@ -162,7 +199,7 @@ function sortKey(finding: Finding, days: number): number {
  * outranks an anomaly depends on the amounts, not on a taxonomy.
  */
 export function buildFindings(input: FindingsInput): readonly Finding[] {
-  const found: readonly Finding[] = [...spendMoved(input)]
+  const found: readonly Finding[] = [...spendMoved(input), ...cliff(input), ...optimization(input)]
 
   // A period with no spend has no scale to be material against, so every floor
   // is zero and nothing is filtered rather than everything being. Same choice
