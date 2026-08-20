@@ -115,6 +115,7 @@ export const en = {
     noData: 'No data for this period.',
     days: (n: number) => `${n} days`,
     months: (n: number) => `${n} months`,
+    viewDetail: 'View',
   },
 
   overview: {
@@ -162,6 +163,32 @@ export const en = {
     noComparison: 'No comparable preceding period is available from this source.',
     moversTotals: (previous: string, current: string) =>
       `${previous} previously versus ${current} now.`,
+    findingsTitle: 'What stands out',
+    findingsSub: 'Ranked by the money involved, whatever kind of thing it is.',
+    findingsQuiet: 'Nothing in this period needs attention.',
+    findingsQuietFoot:
+      'Said plainly so that the period which does need attention reads differently.',
+    findingSpendMoved: (change: string, absolute: string, window: string) =>
+      `Spend is ${change} against ${window} — ${absolute}.`,
+    findingDriver: (service: string, share: string, amount: string) =>
+      `${service} accounts for ${share} of that movement, ${amount}.`,
+    findingAnomaly: (count: number, impact: string) =>
+      `${count} anomalies detected in this period, ${impact} of impact.`,
+    findingCliff: (count: number, date: string, amount: string) =>
+      `${count} commitments worth ${amount} a month expire on ${date}.`,
+    // Untagged, specifically. Cost tagged with a value the org chart does not
+    // know is a different gap needing a different fix, and this number does not
+    // include it.
+    findingUntagged: (ratio: string, amount: string) =>
+      `${ratio} of this period's cost carries no tag — ${amount}.`,
+    findingBudget: (name: string, amount: string, breached: boolean) =>
+      breached
+        ? `${name} is ${amount} over its monthly budget.`
+        : `${name} is forecast ${amount} over its monthly budget.`,
+    findingOptimization: (amount: string, quickWin: string) =>
+      `${amount} a month of workload savings identified, ${quickWin} of it low effort and reversible.`,
+    findingUnitCost: (label: string, change: string, window: string) =>
+      `Cost per ${label} is ${change} against ${window}.`,
   },
 
   explorer: {

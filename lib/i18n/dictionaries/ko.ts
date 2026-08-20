@@ -120,6 +120,7 @@ export const ko: Dictionary = {
     noData: '이 기간에는 데이터가 없습니다.',
     days: (n: number) => `${n}일`,
     months: (n: number) => `${n}개월`,
+    viewDetail: '보기',
   },
 
   overview: {
@@ -163,6 +164,28 @@ export const ko: Dictionary = {
     noComparison: '이 소스에서 비교할 직전 구간을 가져올 수 없습니다.',
     moversTotals: (previous: string, current: string) =>
       `직전 ${previous} → 현재 ${current}.`,
+    findingsTitle: '눈에 띄는 것',
+    findingsSub: '종류와 무관하게, 걸린 금액 순입니다.',
+    findingsQuiet: '이 기간에 조치가 필요한 것은 없습니다.',
+    findingsQuietFoot: '그렇지 않은 기간이 다르게 읽히도록, 이 경우엔 그렇다고 적습니다.',
+    findingSpendMoved: (change: string, absolute: string, window: string) =>
+      `지출이 ${window} 대비 ${change}입니다 — ${absolute}.`,
+    findingDriver: (service: string, share: string, amount: string) =>
+      `그 변동의 ${share}가 ${service}이며, ${amount}입니다.`,
+    findingAnomaly: (count: number, impact: string) =>
+      `이 기간에 이상치 ${count}건이 감지됐고, 영향은 ${impact}입니다.`,
+    findingCliff: (count: number, date: string, amount: string) =>
+      `월 ${amount} 규모의 약정 ${count}건이 ${date}에 만료됩니다.`,
+    findingUntagged: (ratio: string, amount: string) =>
+      `이 기간 비용의 ${ratio}에 태그가 없습니다 — ${amount}.`,
+    findingBudget: (name: string, amount: string, breached: boolean) =>
+      breached
+        ? `${name}이(가) 월 예산을 ${amount} 초과했습니다.`
+        : `${name}이(가) 월 예산을 ${amount} 초과할 것으로 예상됩니다.`,
+    findingOptimization: (amount: string, quickWin: string) =>
+      `월 ${amount}의 워크로드 절감이 식별됐고, 그중 ${quickWin}은 노력이 낮고 되돌릴 수 있습니다.`,
+    findingUnitCost: (label: string, change: string, window: string) =>
+      `${label}당 비용이 ${window} 대비 ${change}입니다.`,
   },
 
   explorer: {
