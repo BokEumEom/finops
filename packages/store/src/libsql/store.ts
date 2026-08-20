@@ -254,7 +254,7 @@ function collapseToTopN(
 ): FocusResultRow[] {
   if (groupBy.length === 0) return [...rows]
 
-  const keyOf = (row: FocusResultRow) => groupBy.map((c) => row.groups[c] ?? '').join(' ')
+  const keyOf = (row: FocusResultRow) => groupBy.map((c) => row.groups[c] ?? '').join('\u0000')
 
   const totals = new Map<string, number>()
   for (const row of rows) totals.set(keyOf(row), (totals.get(keyOf(row)) ?? 0) + row.cost)
@@ -273,7 +273,7 @@ function collapseToTopN(
     const groups = isKept
       ? row.groups
       : Object.fromEntries(groupBy.map((c, i) => [c, i === 0 ? OTHER_LABEL : '']))
-    const mergeKey = `${row.period} ${Object.values(groups).join(' ')}`
+    const mergeKey = `${row.period}\u0000${Object.values(groups).join('\u0000')}`
     const existing = merged.get(mergeKey)
     merged.set(
       mergeKey,
