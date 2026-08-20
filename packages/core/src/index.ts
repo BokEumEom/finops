@@ -93,7 +93,7 @@ export type {
   ResolvedEntity,
 } from './mapping'
 
-export { buildDigest } from './digest'
+export { MOVER_FLOOR, buildDigest } from './digest'
 export type {
   Digest,
   DigestAnomaly,

@@ -118,7 +118,7 @@ const QUIET_CHANGE = 0.02
  * because in a flat week the movement itself is small and every mover would
  * clear a share-of-movement bar.
  */
-const MOVER_FLOOR = 0.01
+export const MOVER_FLOOR = 0.01
 
 /** Movements large enough to be worth a line. */
 function material(contributions: readonly Contribution[], total: number): readonly Contribution[] {
