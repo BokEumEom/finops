@@ -70,7 +70,11 @@ function sentence(finding: Finding, t: Dictionary, fmt: Formatters, window: stri
         fmt.currency(finding.quickWinAmount),
       )
     case 'unit-cost':
-      return t.overview.findingUnitCost(finding.label, fmt.signedPercent(finding.change), window)
+      // `unit`, not `label`. The metric carries both — "order" and "Orders" —
+      // and /unit-economics already says "cost per order" from `unit`, using
+      // `label` only to count volume. Reading `label` here rendered "Cost per
+      // Orders" and made the two screens name one quantity two ways.
+      return t.overview.findingUnitCost(finding.unit, fmt.signedPercent(finding.change), window)
   }
 }
 
