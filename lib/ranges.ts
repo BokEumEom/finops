@@ -249,6 +249,34 @@ export function monthBounds(range: DateRange): { readonly from: string; readonly
 }
 
 /**
+ * How long the window is, in the unit its grain is counted in.
+ *
+ * Derived from the range, deliberately, because the obvious alternative is
+ * wrong: counting the rows a query returned. Both sources drop empty buckets —
+ * the SQLite store by `GROUP BY`, and the Cost Explorer adapter explicitly, with
+ * `if (amount !== 0)` — so a month with no charges, or a weekend on a small
+ * account, shrinks the row count without shortening the window. The page would
+ * then say "vs the previous 22 days" of a comparison that really covered 30,
+ * and every figure beside it would stay correct, which is what makes it hard to
+ * notice.
+ *
+ * Monthly ranges snap to month boundaries, so the month arithmetic is exact
+ * rather than a division by an average month.
+ */
+export function rangeLength(range: DateRange, grain: Grain): number {
+  if (grain !== 'monthly') {
+    return Math.round(
+      (Date.parse(`${range.end}T00:00:00Z`) - Date.parse(`${range.start}T00:00:00Z`)) / 86_400_000,
+    )
+  }
+
+  // `end` is exclusive, so the last month in the window is the one before it.
+  const last = shift(range.end, -1)
+  const months = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7))
+  return months(last) - months(range.start) + 1
+}
+
+/**
  * The quick picks to offer, given what the dataset actually covers.
  *
  * Calendar years are derived rather than listed: a dataset spanning 2025–26

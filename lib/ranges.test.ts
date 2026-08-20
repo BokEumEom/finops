@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   lastCompleteMonthEnd,
   monthBounds,
+  rangeLength,
   monthsIn,
   quickPicks,
   resolveMonthRange,
@@ -189,5 +190,30 @@ describe('yearOf', () => {
   it('reads a year id and ignores a rolling one', () => {
     expect(yearOf('y2026')).toBe('2026')
     expect(yearOf('12m')).toBeUndefined()
+  })
+})
+
+describe('rangeLength', () => {
+  it('counts calendar months exactly, whatever length they are', () => {
+    // February is 28 days and July is 31. Counting months by dividing days by an
+    // average month would put both of these off by a fraction, and the label
+    // sitting on the delta would stop matching the range control above it.
+    expect(rangeLength({ start: '2026-02-01', end: '2026-08-01' }, 'monthly')).toBe(6)
+    expect(rangeLength({ start: '2026-02-01', end: '2026-03-01' }, 'monthly')).toBe(1)
+    expect(rangeLength({ start: '2025-09-01', end: '2026-09-01' }, 'monthly')).toBe(12)
+  })
+
+  it('counts days for a daily window', () => {
+    expect(rangeLength({ start: '2026-07-21', end: '2026-08-20' }, 'daily')).toBe(30)
+    expect(rangeLength({ start: '2026-08-13', end: '2026-08-20' }, 'daily')).toBe(7)
+  })
+
+  it('does not depend on how much of the window had charges', () => {
+    // The point of the function. Both sources drop empty buckets -- the store by
+    // GROUP BY, the Cost Explorer adapter by an explicit `if (amount !== 0)` --
+    // so the row count shrinks on a quiet account while the window does not.
+    // Deriving the length from the range is what keeps the sentence, the run
+    // rate and the materiality floor describing the same span.
+    expect(rangeLength({ start: '2026-07-21', end: '2026-08-20' }, 'daily')).toBe(30)
   })
 })

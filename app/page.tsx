@@ -19,7 +19,7 @@ import {
 } from '@finops/core'
 import { OTHER_LABEL, buildColorScale, orderSeries } from '@/lib/colors'
 import { foldTopN, getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
-import { previousRange, quickPicks } from '@/lib/ranges'
+import { previousRange, quickPicks, rangeLength } from '@/lib/ranges'
 import { getSource } from '@/lib/source'
 import { ExposureNotice, SeedNotice } from './seed-notice'
 
@@ -80,7 +80,17 @@ export default async function OverviewPage({
 
   const hasComparison = priorTotal !== null && priorTotal > 0
   const delta = hasComparison ? (total - (priorTotal ?? 0)) / (priorTotal ?? 1) : 0
-  const dailyRunRate = total / Math.max(1, trend.rows.length)
+  // Divided by the length of the window, not by the rows that came back. Both
+  // sources drop empty buckets, so a quiet weekend would shrink the denominator
+  // and overstate the rate — which is the error §9 already records once, as "the
+  // monthly rate divided by period count".
+  const periods = rangeLength(range, grain)
+  const dailyRunRate = total / Math.max(1, periods)
+
+  // One label, two places: the hero says what the delta is measured against and
+  // the findings card says what its sentences are measured against. They are the
+  // same window and were separately derived, which is how they could disagree.
+  const windowLabel = grain === 'monthly' ? t.common.months(periods) : t.common.days(periods)
 
   // Effective savings rate: how much the negotiated and committed rates actually
   // earn against public pricing. The single number that says whether the rate
@@ -201,11 +211,7 @@ export default async function OverviewPage({
               {fmt.percent(Math.abs(delta))}
             </span>
             <span>
-              {t.overview.versus(
-                grain === 'monthly'
-                  ? t.common.months(trend.rows.length)
-                  : t.common.days(trend.rows.length),
-              )}
+              {t.overview.versus(windowLabel)}
             </span>
           </div>
         </div>
@@ -296,11 +302,7 @@ export default async function OverviewPage({
             findings={findings}
             t={t}
             fmt={fmt}
-            window={
-              grain === 'monthly'
-                ? t.common.months(trend.rows.length)
-                : t.common.days(trend.rows.length)
-            }
+            window={windowLabel}
           />
         </Card>
       </div>

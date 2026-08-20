@@ -185,7 +185,11 @@ export const ko: Dictionary = {
         ? `${name}이(가) 월 예산을 ${amount} 초과했습니다.`
         : `${name}이(가) 월 예산을 ${amount} 초과할 것으로 예상됩니다.`,
     findingOptimization: (amount: string, quickWin: string) =>
-      `월 ${amount}의 워크로드 절감이 식별됐고, 그중 ${quickWin}은 노력이 낮고 되돌릴 수 있습니다.`,
+      // `은(는)`, not `은`. The particle follows how the amount is *read*, and
+      // that changes with the last digit — 9 is 구 and takes 는, 6 is 육 and
+      // takes 은. Same reason the budget sentence writes `이(가)` for a name it
+      // cannot see. Choosing one would be right about half the time.
+      `월 ${amount}의 워크로드 절감이 식별됐고, 그중 ${quickWin}은(는) 노력이 낮고 되돌릴 수 있습니다.`,
     findingUnitCost: (label: string, change: string, window: string) =>
       `${label}당 비용이 ${window} 대비 ${change}입니다.`,
   },
