@@ -18,6 +18,8 @@ import {
   summarizeOptimizations,
 } from '@finops/core'
 import { OTHER_LABEL, buildColorScale, orderSeries } from '@/lib/colors'
+import { volumeInRange, type VolumeInRange } from '@/lib/digest-source'
+import { readBusinessMetrics } from '@/lib/metrics-source'
 import { foldTopN, getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
 import { previousRange, quickPicks, rangeLength } from '@/lib/ranges'
 import { getSource } from '@/lib/source'
@@ -31,6 +33,16 @@ const MOVERS_SHOWN = 6
 
 /** The trend is the headline chart on this page and gets the height to be one. */
 const TREND_HEIGHT = 340
+
+/**
+ * A volume worth dividing by.
+ *
+ * `complete` is the whole rule: the metric covers every day of the window. A
+ * window it only partly covers is not divided at all — see `unitCostInput`.
+ */
+function usable(volume: VolumeInRange | undefined): volume is VolumeInRange {
+  return volume !== undefined && volume.complete && volume.volume > 0
+}
 
 export default async function OverviewPage({
   searchParams,
@@ -49,7 +61,7 @@ export default async function OverviewPage({
   // the totals and the composition could be read as different measurements.
   const stacked = params['trend'] !== 'total'
 
-  const [total, priorTotal, listTotal, billedTotal, trend, byService, priorByService, coverage, anomalies, commitmentReport, budgets, optimizationReport] =
+  const [total, priorTotal, listTotal, billedTotal, trend, byService, priorByService, coverage, anomalies, commitmentReport, budgets, optimizationReport, metrics] =
     await Promise.all([
       store.totalCost(range, metric),
       // The prior window can fall outside what the provider keeps — the year
@@ -76,6 +88,11 @@ export default async function OverviewPage({
       // Cost Optimization Hub is free. An unenrolled account returns a report
       // with `unavailable` set rather than throwing, which yields no finding.
       store.optimizations().catch(() => null),
+      // A local file, not a provider call — but it joins this wave rather than
+      // following it, because a read that waits on a range it does not use is a
+      // waterfall for nothing. A file that is missing or malformed costs the one
+      // finding that reads it and nothing else on the page.
+      readBusinessMetrics().catch(() => null),
     ])
 
   const hasComparison = priorTotal !== null && priorTotal > 0
@@ -157,6 +174,45 @@ export default async function OverviewPage({
           ),
         }
 
+  // Cost per unit of business output — the one finding that survives growth,
+  // and it costs nothing to add: both totals are already on this page and the
+  // volume is a file on disk.
+  //
+  // Same selection as /unit-economics, so the two screens name the same metric
+  // when a `unit` param travels between them, and the first one otherwise.
+  const requestedUnit = params['unit']
+  const unitMetric = metrics?.ok
+    ? metrics.metrics.find(
+        (m) => m.id === (Array.isArray(requestedUnit) ? requestedUnit[0] : requestedUnit),
+      ) ?? metrics.metrics[0]
+    : undefined
+
+  const unitVolume = unitMetric ? volumeInRange(unitMetric, range) : undefined
+  const priorUnitVolume = unitMetric ? volumeInRange(unitMetric, prior) : undefined
+
+  // Both windows, whole, or nothing. `volumeInRange` holds the same rule
+  // /unit-economics does — a window the metric only partly covers is never
+  // divided — and the reason this returns rather than marks is that there is
+  // one ratio here, over the whole window, with nowhere to put a mark. Dividing
+  // six months of spend by four months of orders reports an efficiency collapse
+  // that did not happen, on a line that reads like a fact.
+  //
+  // The comparison window is the hero's, so the window this sentence names is
+  // the one the delta above it was measured against. A prior window the file
+  // does not reach yields no finding at all: "no earlier figure" and "the metric
+  // did not move" are different statements, and silence is the only one of the
+  // two this list can say honestly.
+  const unitCostInput =
+    unitMetric !== undefined && priorTotal !== null && usable(unitVolume) && usable(priorUnitVolume)
+      ? {
+          label: unitMetric.label,
+          unit: unitMetric.unit,
+          current: total / unitVolume.volume,
+          previous: priorTotal / priorUnitVolume.volume,
+          volume: unitVolume.volume,
+        }
+      : undefined
+
   const findings = buildFindings({
     total,
     ...(priorTotal !== null ? { previousTotal: priorTotal } : {}),
@@ -172,6 +228,7 @@ export default async function OverviewPage({
     expiry: expiryGroups,
     budgets,
     ...(optimizationSummary ? { optimization: optimizationSummary } : {}),
+    ...(unitCostInput ? { unitCost: unitCostInput } : {}),
   })
 
   return (
