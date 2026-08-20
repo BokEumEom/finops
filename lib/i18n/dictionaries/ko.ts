@@ -180,10 +180,14 @@ export const ko: Dictionary = {
       `월 ${amount} 규모의 약정 ${count}건이 ${date}에 만료됩니다.`,
     findingUntagged: (ratio: string, amount: string) =>
       `이 기간 비용의 ${ratio}에 태그가 없습니다 — ${amount}.`,
-    findingBudget: (name: string, amount: string, breached: boolean) =>
-      breached
-        ? `${name}이(가) 월 예산을 ${amount} 초과했습니다.`
-        : `${name}이(가) 월 예산을 ${amount} 초과할 것으로 예상됩니다.`,
+    findingBudget: (name: string, amount: string, breached: boolean, others: number) => {
+      const one = breached
+        ? `${name}이(가) 월 예산을 ${amount} 초과했습니다`
+        : `${name}이(가) 월 예산을 ${amount} 초과할 것으로 예상됩니다`
+      return others > 0
+        ? `${one}. 초과했거나 초과가 예상되는 예산이 ${others}건 더 있습니다.`
+        : `${one}.`
+    },
     findingOptimization: (amount: string, quickWin: string) =>
       // `은(는)`, not `은`. The particle follows how the amount is *read*, and
       // that changes with the last digit — 9 is 구 and takes 는, 6 is 육 and
@@ -585,6 +589,7 @@ export const ko: Dictionary = {
     budgetForecast: '초과 예상',
     quiet: '이번 기간에 조치가 필요한 항목은 없습니다.',
     more: (count: number) => `외 ${count}건`,
+    stands: '눈에 띄는 것',
   },
 
   optimization: {

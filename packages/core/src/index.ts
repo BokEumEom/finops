@@ -93,7 +93,9 @@ export type {
   ResolvedEntity,
 } from './mapping'
 
-export { MOVER_FLOOR, buildDigest } from './digest'
+export { MOVER_FLOOR } from './materiality'
+
+export { buildDigest } from './digest'
 export type {
   Digest,
   DigestAnomaly,
@@ -102,6 +104,7 @@ export type {
   DigestMover,
   DigestPeriod,
   DigestUnitCost,
+  DigestUnitCostInput,
 } from './digest'
 
 export { QUICK_WIN_EFFORTS, quickWins, summarizeOptimizations } from './optimization'

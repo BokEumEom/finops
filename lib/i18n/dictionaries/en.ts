@@ -186,10 +186,17 @@ export const en = {
     // include it.
     findingUntagged: (ratio: string, amount: string) =>
       `${ratio} of this period's cost carries no tag — ${amount}.`,
-    findingBudget: (name: string, amount: string, breached: boolean) =>
-      breached
-        ? `${name} is ${amount} over its monthly budget.`
-        : `${name} is forecast ${amount} over its monthly budget.`,
+    // The largest overrun by name, and the rest as a count. Naming six budgets
+    // one per line is what /budgets is for; this is the sentence that sends
+    // somebody there.
+    findingBudget: (name: string, amount: string, breached: boolean, others: number) => {
+      const one = breached
+        ? `${name} is ${amount} over its monthly budget`
+        : `${name} is forecast ${amount} over its monthly budget`
+      return others > 0
+        ? `${one}, and ${others} other budgets are over or forecast over.`
+        : `${one}.`
+    },
     findingOptimization: (amount: string, quickWin: string) =>
       `${amount} a month of workload savings identified, ${quickWin} of it low effort and reversible.`,
     findingUnitCost: (label: string, change: string, window: string) =>
@@ -589,6 +596,10 @@ export const en = {
     budgetForecast: 'forecast over',
     quiet: 'Nothing needs attention this period.',
     more: (count: number) => `and ${count} more`,
+    // The same heading the dashboard card carries, deliberately. A reader who
+    // sees both should recognise the second as the first, not wonder whether
+    // two different things are being reported.
+    stands: 'What stands out',
   },
 
   optimization: {

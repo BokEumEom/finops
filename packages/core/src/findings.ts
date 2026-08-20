@@ -1,6 +1,6 @@
 import { monthlyRate } from './commitment'
 import { explainChange } from './change'
-import { MOVER_FLOOR } from './digest'
+import { MOVER_FLOOR } from './materiality'
 import type { Anomaly, Budget } from './provider/types'
 import type { ExpiryGroup } from './commitment'
 
@@ -14,10 +14,11 @@ import type { ExpiryGroup } from './commitment'
  * who do open it were getting less.
  *
  * This sits *above* `buildDigest` rather than inside it. Aggregation and
- * selection are different jobs, and the Overview has signals the digest does not
- * — an expiry cliff, tag coverage, workload savings. Keeping it a layer means
- * the digest can adopt it later and the two surfaces stop being able to
- * disagree.
+ * selection are different jobs, and the Overview has signals the digest did not
+ * — an expiry cliff, tag coverage, workload savings. **`buildDigest` now calls
+ * this**, which is what the layer was for: one floor, one ranking, one answer to
+ * "does this week need attention", printed on the screen and posted to the
+ * webhook by the same code. Neither caller may substitute its own.
  *
  * **Nothing here returns a string.** Core returns a code and numbers, the
  * dictionary renders the language. Returning prose has put English on a Korean
@@ -76,6 +77,8 @@ export type Finding =
       readonly name: string
       readonly overBy: number
       readonly breached: boolean
+      /** How many other budgets are also over or forecast over. */
+      readonly others: number
     })
   | (Weighted & {
       readonly code: 'optimization'
@@ -237,24 +240,57 @@ function untagged(input: FindingsInput): readonly Finding[] {
   ]
 }
 
+/**
+ * The worst overrun, and a count of the rest.
+ *
+ * Budgets were the one source that could emit a line per row, and against the
+ * seeded estate they did: six over or forecast over, three of them clearing the
+ * floor, so a summary of eleven items spent three of them saying the same thing
+ * about different teams — directly above a Budgets section listing all six.
+ * Only visible by rendering it; the live account this was verified on has no
+ * budgets configured at all.
+ *
+ * So the same rule the drivers already follow. `/budgets` enumerates; this names
+ * the largest and says how many others there are, which is the sentence that
+ * makes someone open `/budgets`.
+ *
+ * `others` counts every budget over or forecast over, not only the material
+ * ones, because that is the number the screen it points at will show. It is a
+ * count, not a claim about size — and if the largest overrun is itself under the
+ * floor, nothing is reported and the count goes with it.
+ */
 function budgets(input: FindingsInput): readonly Finding[] {
+  const over = (input.budgets ?? []).filter(
+    (item) => item.actual > item.monthlyLimit || item.forecast > item.monthlyLimit,
+  )
+
   // Monthly, not period. `monthlyLimit` and `actual` are a month's figures, so
   // measuring an overrun against a six-month total would divide it by six.
-  return (input.budgets ?? [])
-    .filter((item) => item.actual > item.monthlyLimit || item.forecast > item.monthlyLimit)
+  const ranked = over
     .map((item) => {
       const breached = item.actual > item.monthlyLimit
-      const overBy = (breached ? item.actual : item.forecast) - item.monthlyLimit
-
       return {
-        code: 'budget' as const,
-        weight: overBy,
-        basis: 'monthly' as const,
         name: item.name,
-        overBy,
         breached,
+        overBy: (breached ? item.actual : item.forecast) - item.monthlyLimit,
       }
     })
+    .sort((a, b) => b.overBy - a.overBy)
+
+  const worst = ranked[0]
+  if (worst === undefined) return []
+
+  return [
+    {
+      code: 'budget',
+      weight: worst.overBy,
+      basis: 'monthly',
+      name: worst.name,
+      overBy: worst.overBy,
+      breached: worst.breached,
+      others: ranked.length - 1,
+    },
+  ]
 }
 
 /** Round to whole cents so a fractional per-unit delta times a large volume

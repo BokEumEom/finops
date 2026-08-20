@@ -1,7 +1,14 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
-import { buildDigest, type Digest, type DigestInput } from '@finops/core'
-import { DEFAULT_COST_METRIC, COST_METRICS } from '@finops/focus'
+import {
+  buildDigest,
+  groupByExpiry,
+  quickWins,
+  summarizeOptimizations,
+  type Digest,
+  type DigestInput,
+} from '@finops/core'
+import { DEFAULT_COST_METRIC } from '@finops/focus'
 import { renderDigestText } from '@/lib/digest-render'
 import {
   resolveDigestPeriod,
@@ -43,6 +50,16 @@ const PERIOD_IDS: readonly DigestPeriodId[] = ['last-week', 'last-month']
 
 /** Enough for a webhook that is up; short enough not to hang a cron run. */
 const DELIVERY_TIMEOUT_MS = 10_000
+
+/**
+ * The same three the Overview asks for.
+ *
+ * Coverage is "carries every required tag", so the answer depends entirely on
+ * which tags are required. A digest that asked about a different set would
+ * report a different untagged figure than the screen, which is the class of
+ * disagreement this whole change exists to remove.
+ */
+const REQUIRED_TAGS = ['team', 'service', 'env'] as const
 
 function configuredSecret(): string | undefined {
   const secret = process.env['FINOPS_DIGEST_SECRET']?.trim() || process.env['CRON_SECRET']?.trim()
@@ -104,14 +121,46 @@ async function assembleDigest(periodId: DigestPeriodId, now: Date): Promise<Dige
   const { range, label, comparison } = resolveDigestPeriod(periodId, now)
   const previousRange = comparison.range
 
-  const [current, previous, anomalies, budgets, metrics, meta] = await Promise.all([
-    costByService(range),
-    costByService(previousRange),
-    getSource().listAnomalies(),
-    getSource().listBudgets(),
-    readBusinessMetrics(),
-    getSourceMeta(),
-  ])
+  /**
+   * The three signals the digest did not have, and what they cost.
+   *
+   * `buildFindings` reads eight sources and the digest could only supply five,
+   * so a week whose largest fact was an expiry cliff read as quiet here and as
+   * news on the dashboard. Closing that means fetching what the Overview
+   * fetches.
+   *
+   * It is not free, and the number is worth writing down: tag coverage is one
+   * Cost Explorer query per required tag and the commitment report adds coverage
+   * and utilization calls, taking a run from roughly two billed requests to
+   * roughly eight — about $0.06 at $0.01 each. On a weekly schedule that is a
+   * few dollars a year, which is the right trade for the two surfaces agreeing.
+   * The Optimization Hub is free.
+   *
+   * Each is caught on its own. A failure costs the findings that read it and
+   * nothing else — the same rule the Overview holds, and the reason the report
+   * still goes out when one API is having a bad day.
+   */
+  const [current, previous, anomalies, budgets, coverage, commitmentReport, optimizationReport, metrics, meta] =
+    await Promise.all([
+      costByService(range),
+      costByService(previousRange),
+      getSource().listAnomalies(),
+      getSource().listBudgets(),
+      getSource()
+        .tagCoverage(range, DEFAULT_COST_METRIC, REQUIRED_TAGS)
+        .catch(() => null),
+      // Daily for the same reason `costByService` is: a weekly range does not
+      // start on the 1st, and a monthly query that does not begin on a boundary
+      // is refused.
+      getSource()
+        .commitments(range, 'daily')
+        .catch(() => null),
+      getSource()
+        .optimizations()
+        .catch(() => null),
+      readBusinessMetrics(),
+      getSourceMeta(),
+    ])
 
   const total = [...current.values()].reduce((sum, v) => sum + v, 0)
   const previousTotal = [...previous.values()].reduce((sum, v) => sum + v, 0)
@@ -134,6 +183,9 @@ async function assembleDigest(periodId: DigestPeriodId, now: Date): Promise<Dige
           label: metric.label,
           unit: metric.unit,
           current: total / now_.volume,
+          // Not rendered anywhere; it is what puts a fraction-of-a-cent move on
+          // the same scale as a budget overrun when the findings are ranked.
+          volume: now_.volume,
           ...(before.complete && before.volume > 0
             ? { previous: previousTotal / before.volume }
             : {}),
@@ -141,6 +193,18 @@ async function assembleDigest(periodId: DigestPeriodId, now: Date): Promise<Dige
       }
     }
   }
+
+  const optimization =
+    optimizationReport === null || optimizationReport.optimizations.length === 0
+      ? undefined
+      : {
+          identifiedMonthly: summarizeOptimizations(optimizationReport.optimizations)
+            .totalMonthlySavings,
+          quickWinMonthly: quickWins(optimizationReport.optimizations).reduce(
+            (sum, win) => sum + win.monthlySavings,
+            0,
+          ),
+        }
 
   return buildDigest(
     {
@@ -151,6 +215,20 @@ async function assembleDigest(periodId: DigestPeriodId, now: Date): Promise<Dige
       previous,
       anomalies,
       budgets,
+      ...(coverage
+        ? {
+            coverage: {
+              totalCost: coverage.totalCost,
+              fullyTaggedCost: coverage.fullyTaggedCost,
+            },
+          }
+        : {}),
+      // Counted from the end of the data, not from today: an expiry is measured
+      // against the last day the provider can speak for, the same as on screen.
+      ...(commitmentReport
+        ? { expiry: groupByExpiry(commitmentReport.commitments, meta.endDate) }
+        : {}),
+      ...(optimization ? { optimization } : {}),
       ...(unitCost ? { unitCost } : {}),
     },
     now,
@@ -163,9 +241,13 @@ async function render(digest: Digest): Promise<string> {
   const t = getDictionary(locale)
 
   return renderDigestText(digest, {
-    t: t.digest,
+    t,
     fmt: createFormatters(locale, digest.currency),
-    metricLabel: COST_METRICS[DEFAULT_COST_METRIC].label,
+    // From the dictionary, not from `COST_METRICS[...].label`, which is the
+    // FOCUS column's English name. A Korean digest headlined "Effective cost
+    // ₩41,855" — every figure translated except the one naming what they are.
+    // Same class of defect as the commitment gap notice in §9.
+    metricLabel: t.metrics[DEFAULT_COST_METRIC],
     ...(process.env['FINOPS_DASHBOARD_URL']?.trim()
       ? { dashboardUrl: process.env['FINOPS_DASHBOARD_URL'].trim() }
       : {}),

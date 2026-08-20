@@ -1,4 +1,5 @@
 import type { Digest } from '@finops/core'
+import { findingSentence } from './finding-sentence'
 import type { Formatters } from './format'
 import type { Dictionary } from './i18n/dictionaries/en'
 
@@ -13,11 +14,21 @@ import type { Dictionary } from './i18n/dictionaries/en'
  * Order is the argument. The unit-cost line sits above the service breakdown
  * because whichever number is read first frames everything under it: "spend rose
  * 17.6%" invites "we grew, of course it did", and "cost per order rose 4.8%"
- * does not.
+ * does not. For the same reason "what stands out" precedes the movers, the
+ * anomalies and the budgets it is a reading of — an interpretation printed after
+ * its evidence is a footnote, which is the ordering the Overview card settled on
+ * and the ordering a reader skimming on a phone actually gets.
  */
 
 export interface DigestRenderOptions {
-  readonly t: Dictionary['digest']
+  /**
+   * The whole dictionary, not just its `digest` section.
+   *
+   * Findings render from `overview.finding*`, because there is one set of
+   * sentences for them and the surface they appear on does not change what a
+   * cliff means.
+   */
+  readonly t: Dictionary
   readonly fmt: Formatters
   /** "Effective cost" — which metric the total is measured in. */
   readonly metricLabel: string
@@ -28,7 +39,8 @@ export interface DigestRenderOptions {
 const INDENT = '  '
 
 export function renderDigestText(digest: Digest, options: DigestRenderOptions): string {
-  const { t, fmt } = options
+  const { fmt } = options
+  const t = options.t.digest
   const lines: string[] = [t.title(digest.period.label)]
 
   // Before any figure. A partial period makes every comparison below it unsafe,
@@ -65,6 +77,25 @@ export function renderDigestText(digest: Digest, options: DigestRenderOptions): 
   if (digest.quiet) {
     lines.push('', t.quiet)
     return withLink(lines, options)
+  }
+
+  /**
+   * The comparison's own label, rather than a count of days.
+   *
+   * The Overview says "against the previous 30 days" because a date picker has
+   * no other name for its window. A digest does: "2026-07", or the two dates it
+   * already prints one line above. Naming it by length would also be wrong for
+   * the monthly period — the month before July is 30 days and the month before
+   * August is 31, so a single rendering of "the previous 31 days" is false for
+   * half the year.
+   */
+  const window = digest.comparison?.label ?? digest.period.label
+
+  if (digest.findings.length > 0) {
+    lines.push('', t.stands)
+    for (const finding of digest.findings) {
+      lines.push(INDENT + findingSentence(finding, options.t, fmt, window))
+    }
   }
 
   if (digest.increases.length > 0) {

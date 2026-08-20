@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildDigest, type DigestInput } from './digest'
+import { buildFindings } from './findings'
+import type { Commitment, ExpiryGroup } from './commitment'
 import type { Anomaly, Budget } from './provider/types'
 
 const PERIOD = { start: '2026-07-01', end: '2026-08-01', label: '2026-07' }
@@ -194,7 +196,7 @@ describe('buildDigest', () => {
   it('carries the unit cost change when one is available', () => {
     const digest = buildDigest(
       input({
-        unitCost: { label: 'Orders', unit: 'order', current: 0.44, previous: 0.42 },
+        unitCost: { label: 'Orders', unit: 'order', current: 0.44, previous: 0.42, volume: 10_000 },
       }),
     )
 
@@ -202,7 +204,7 @@ describe('buildDigest', () => {
   })
 
   it('omits the unit change when there is nothing to compare against', () => {
-    const digest = buildDigest(input({ unitCost: { label: 'Orders', unit: 'order', current: 0.44 } }))
+    const digest = buildDigest(input({ unitCost: { label: 'Orders', unit: 'order', current: 0.44, volume: 10_000 } }))
 
     expect(digest.unitCost?.change).toBeUndefined()
   })
@@ -223,7 +225,7 @@ describe('buildDigest', () => {
     expect(digest.quiet).toBe(true)
   })
 
-  it('is not quiet when an anomaly landed, however small the spend change', () => {
+  it('is not quiet when a material anomaly landed, however small the spend change', () => {
     const digest = buildDigest(
       input({
         current: new Map([['Amazon S3', 1000]]),
@@ -233,6 +235,29 @@ describe('buildDigest', () => {
     )
 
     expect(digest.quiet).toBe(false)
+  })
+
+  /**
+   * A deliberate change of behaviour, and the one worth stating.
+   *
+   * Any anomaly at all used to make a digest noisy. Account 571279452153 returns
+   * seventeen in a default range whose combined impact is $112 against a $418
+   * floor — the dashboard suppresses them and the digest would have led with
+   * them. Seventeen items worth $6 each is how a report teaches people to stop
+   * opening it. The anomalies are still listed under their own heading when
+   * something else makes the period newsworthy; what they no longer do is
+   * manufacture the news.
+   */
+  it('stays quiet for anomalies too small to be worth the interruption', () => {
+    const digest = buildDigest(
+      input({
+        current: new Map([['Amazon S3', 100_000]]),
+        previous: new Map([['Amazon S3', 100_000]]),
+        anomalies: [anomaly({ impact: 6 })],
+      }),
+    )
+
+    expect(digest.quiet).toBe(true)
   })
 
   it('is not quiet when a budget is forecast to breach', () => {
@@ -266,5 +291,107 @@ describe('buildDigest', () => {
     const digest = buildDigest(input(), new Date('2026-08-19T00:00:00Z'))
 
     expect(digest.periodComplete).toBe(true)
+  })
+})
+
+const expiryGroup = (over: Partial<ExpiryGroup> = {}): ExpiryGroup => ({
+  endDate: '2026-09-08',
+  daysRemaining: 39,
+  commitments: [] as readonly Commitment[],
+  monthlyCommitment: 1_500,
+  ...over,
+})
+
+/**
+ * The digest and the dashboard reach one conclusion, because one function
+ * reaches it.
+ *
+ * These are not tests of `buildFindings` — that suite is next door. They test
+ * that the digest asks it, passes it everything it was given, and reports what
+ * it answers rather than a second opinion.
+ */
+describe('buildDigest — the findings layer', () => {
+  it('reports exactly what the Overview would report from the same numbers', () => {
+    const shared = input({
+      coverage: { totalCost: 10_000, fullyTaggedCost: 4000 },
+      expiry: [expiryGroup()],
+      optimization: { identifiedMonthly: 200, quickWinMonthly: 160 },
+    })
+
+    const digest = buildDigest(shared)
+
+    // Independently assembled, the way the Overview assembles it: same total,
+    // same window, same signals. If the digest ever computed its own floor or
+    // its own ranking this would be the assertion that noticed.
+    const overview = buildFindings({
+      total: 10_000,
+      previousTotal: 8500,
+      days: 31,
+      current: shared.current,
+      ...(shared.previous ? { previous: shared.previous } : {}),
+      anomaliesInPeriod: [],
+      coverage: { totalCost: 10_000, fullyTaggedCost: 4000 },
+      expiry: [expiryGroup()],
+      budgets: [],
+      optimization: { identifiedMonthly: 200, quickWinMonthly: 160 },
+    })
+
+    expect(digest.findings).toEqual(overview)
+  })
+
+  /**
+   * The disagreement this closes, written as the case that used to fail.
+   *
+   * A 1.5% move is under the old 2% quiet threshold and over the 1% materiality
+   * floor. Beside it, $1,500 a month of commitment cover expiring — a signal the
+   * digest had no way to see at all. The dashboard called this week news; the
+   * mailbox called it quiet. Both were confident.
+   */
+  it('is not quiet when the largest fact is one the digest could not previously see', () => {
+    const digest = buildDigest(
+      input({
+        current: new Map([['Amazon S3', 10_150]]),
+        previous: new Map([['Amazon S3', 10_000]]),
+        expiry: [expiryGroup()],
+      }),
+    )
+
+    expect(digest.quiet).toBe(false)
+    expect(digest.findings.map((f) => f.code)).toContain('cliff')
+  })
+
+  it('says less than the dashboard rather than contradicting it when a signal is missing', () => {
+    // Each extra signal is a separate API call that can fail on its own. A
+    // digest assembled without the commitment report simply has no cliff to
+    // report — it must not invent one, and it must still go out.
+    const digest = buildDigest(
+      input({
+        current: new Map([['Amazon S3', 10_150]]),
+        previous: new Map([['Amazon S3', 10_000]]),
+      }),
+    )
+
+    expect(digest.findings.map((f) => f.code)).not.toContain('cliff')
+    expect(digest.total).toBe(10_150)
+  })
+
+  /**
+   * The cliff is a monthly rate and the spend move is a period total. Measuring
+   * one against the other's scale is the sixfold error `FindingBasis` exists to
+   * prevent, and the digest inherits the fix by inheriting the function.
+   */
+  it('ranks a monthly cliff against a monthly rate, not against the period total', () => {
+    const digest = buildDigest(
+      input({
+        period: { start: '2026-01-01', end: '2026-07-01', label: '2026 H1' },
+        comparison: { start: '2025-07-01', end: '2026-01-01', label: '2025 H2' },
+        current: new Map([['Amazon S3', 600_000]]),
+        previous: new Map([['Amazon S3', 600_000]]),
+        // 0.25% of the period total, and 1.5% of the monthly rate.
+        expiry: [expiryGroup({ monthlyCommitment: 1_500 })],
+      }),
+    )
+
+    expect(digest.findings.map((f) => f.code)).toContain('cliff')
   })
 })

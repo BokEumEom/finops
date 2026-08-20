@@ -211,7 +211,37 @@ describe('buildFindings — period sources', () => {
       name: 'Platform',
       overBy: 2_000,
       breached: true,
+      others: 0,
     })
+  })
+
+  /**
+   * The defect rendering found and the mocks could not.
+   *
+   * Budgets were the only source able to emit one line per row, and the seeded
+   * estate has six over or forecast over. The digest printed three of them as
+   * separate findings immediately above a Budgets section listing all six — a
+   * summary spending three of its lines saying the same thing about different
+   * teams. The live account it was verified against has no budgets at all, so
+   * nothing on real data would have shown it either.
+   */
+  it('names the worst overrun and counts the rest, rather than one line each', () => {
+    const found = buildFindings(
+      input({
+        total: 600_000,
+        days: 182,
+        budgets: [
+          budget({ id: 'b1', name: 'Platform', actual: 12_000, forecast: 12_000 }),
+          budget({ id: 'b2', name: 'Data', actual: 18_000, forecast: 18_000 }),
+          budget({ id: 'b3', name: 'Delivery', actual: 11_000, forecast: 11_000 }),
+          // Under its limit on both measures, so it is not one of the others.
+          budget({ id: 'b4', name: 'Search', actual: 500, forecast: 900 }),
+        ],
+      }),
+    )
+
+    expect(found.filter((f) => f.code === 'budget')).toHaveLength(1)
+    expect(found[0]).toMatchObject({ code: 'budget', name: 'Data', overBy: 8_000, others: 2 })
   })
 
   it('reports a forecast breach that has not happened yet', () => {
