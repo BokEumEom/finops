@@ -263,6 +263,15 @@ export const en = {
     unmappedSub: (cost: string) =>
       `${cost} is tagged but belongs to nobody the org chart knows. This is a different problem from untagged cost: the resource has an owner written on it, and the mapping has not caught up.`,
     colValue: (noun: string) => `${noun} value`,
+    wasteTitle: 'Commitment nobody used, by who benefited',
+    wasteSub: (pool: string) =>
+      `${pool} of commitment was paid for and not consumed in this period. It carries no tag, because there is nothing to tag — so it sits in unallocated beside resources somebody could actually go and label.`,
+    // Stated where the numbers are, not only in a document. The card is beside
+    // the allocation and not inside it, and the reason is this sentence.
+    wasteBasis:
+      'Apportioned by the discount each owner actually received — list cost minus effective cost. That includes discounts a commitment did not cause, so this is an estimate and it never changes the figures below.',
+    wasteUnattributed: (pool: string) =>
+      `${pool} cannot be apportioned: no owner in this period received a measurable discount. A commitment bought and used by nothing has no beneficiary to charge, and spreading it evenly would invent one.`,
     byDepartmentTitle: 'By department',
     byDepartmentSub:
       'Rolled up through the mapping in force on each charge, not through today’s org chart.',

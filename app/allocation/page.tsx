@@ -2,6 +2,8 @@ import {
   SHARED_COST_STRATEGIES,
   allocate,
   applyMapping,
+  redistributeCommitmentWaste,
+  summarizeLoss,
   type MatchKind,
   type SharedCostStrategy,
 } from '@finops/core'
@@ -84,10 +86,24 @@ export default async function AllocationPage({
   const strategy: SharedCostStrategy = isStrategy(strategyParam) ? strategyParam : 'unallocated'
 
   const source = getSource()
-  const [rows, mapping] = await Promise.all([
+  const [rows, listRows, commitmentReport, mapping] = await Promise.all([
     match === 'account'
       ? costByAccount(source, range, metric)
       : source.queryCostsByTag(range, metric, grouping, 'monthly'),
+    /**
+     * The same grouping at list price, which is what makes the discount each
+     * owner received measurable.
+     *
+     * Two more provider calls than this page used to make. They buy the one
+     * question showback cannot otherwise answer — who should carry the
+     * commitment nobody used — and each is caught on its own, so losing either
+     * costs that card and nothing else on the screen.
+     */
+    (match === 'account'
+      ? costByAccount(source, range, 'ListCost')
+      : source.queryCostsByTag(range, 'ListCost', grouping, 'monthly')
+    ).catch(() => null),
+    source.commitments(range, 'monthly').catch(() => null),
     readOrgMapping(),
   ])
 
@@ -123,6 +139,45 @@ export default async function AllocationPage({
 
   const colorFor = buildColorScale(result.lines.map((l) => l.key))
   const unallocatedShare = result.total > 0 ? result.unallocated / result.total : 0
+
+  /**
+   * Commitment nobody used, charged to whoever the commitment paid for.
+   *
+   * Deliberately its own card and not a column in the breakdown. The pool is
+   * already inside the total below — it is a charge with no usage, so it has no
+   * tag and it sits in unallocated — and adding it to the table would either
+   * double-count it or break the reconciliation the notice above promises. It
+   * also rests on a proxy for benefit, and an allocation must not.
+   *
+   * The same grouping the rest of the page uses, so an owner's waste share is
+   * beside the owner's spend and not beside a different name for them.
+   */
+  const listByKey = new Map<string, number>()
+  if (listRows) {
+    const mappedList = mapping.ok
+      ? applyMapping(listRows, mapping.rules, { key: match === 'account' ? '' : grouping, match })
+          .inputs
+      : listRows.map((row) => ({ key: row.groupValue, cost: row.cost }))
+
+    for (const line of mappedList) {
+      if (line.key === null) continue
+      listByKey.set(line.key, (listByKey.get(line.key) ?? 0) + line.cost)
+    }
+  }
+
+  const waste =
+    listRows && commitmentReport
+      ? redistributeCommitmentWaste(
+          summarizeLoss(commitmentReport.periods).unusedCommitment,
+          result.lines.map((line) => ({
+            key: line.key,
+            // Direct cost, not total: a shared-cost strategy can push untagged
+            // money onto an owner, and money that was never theirs did not earn
+            // them a discount.
+            benefit: (listByKey.get(line.key) ?? 0) - line.directCost,
+          })),
+        )
+      : undefined
 
   return (
     <>
@@ -262,6 +317,37 @@ export default async function AllocationPage({
               </tbody>
             </table>
           </div>
+        </Card>
+      ) : null}
+
+      {waste && waste.pool > 0 ? (
+        <Card
+          title={t.allocation.wasteTitle}
+          subtitle={t.allocation.wasteSub(fmt.currency(waste.pool))}
+        >
+          {waste.shares.length === 0 ? (
+            <p style={{ color: 'var(--ink-muted)', fontSize: 13, margin: 0 }}>
+              {t.allocation.wasteUnattributed(fmt.currency(waste.unattributed))}
+            </p>
+          ) : (
+            <>
+              <BarList
+                currency={currency}
+                showShare={false}
+                items={waste.shares.map((share) => ({
+                  key: share.key,
+                  label: labelFor(share.key),
+                  value: share.amount,
+                  color: colorFor(share.key),
+                  note: fmt.percent(share.share, 0),
+                }))}
+                emptyMessage={t.common.noData}
+              />
+              <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: '16px 0 0' }}>
+                {t.allocation.wasteBasis}
+              </p>
+            </>
+          )}
         </Card>
       ) : null}
 

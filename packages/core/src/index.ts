@@ -42,6 +42,9 @@ export type {
   PurchaseRecommendation,
 } from './commitment'
 
+export { redistributeCommitmentWaste } from './commitment-share'
+export type { CommitmentBenefit, WasteRedistribution, WasteShare } from './commitment-share'
+
 export { explainChange, foldContributions, periodChanges } from './change'
 export type { ChangeBreakdown, Contribution, PeriodChange, PeriodTotal } from './change'
 

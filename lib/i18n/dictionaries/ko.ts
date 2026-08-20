@@ -253,6 +253,13 @@ export const ko: Dictionary = {
     unmappedSub: (cost: string) =>
       `${cost}는 태그는 있지만 조직도가 아는 주인이 없습니다. 태그 없는 비용과는 다른 문제입니다 — 리소스에는 주인이 적혀 있고, 매핑이 따라가지 못한 것입니다.`,
     colValue: (noun: string) => `${noun} 값`,
+    wasteTitle: '아무도 쓰지 않은 약정, 혜택 기준 배분',
+    wasteSub: (pool: string) =>
+      `이 기간에 돈은 냈지만 쓰이지 않은 약정이 ${pool}입니다. 붙일 태그가 없으니 태그도 없고, 그래서 누군가 실제로 태그를 붙일 수 있는 리소스들과 함께 미배분에 섞여 있습니다.`,
+    wasteBasis:
+      '각 소유자가 실제로 받은 할인(정가 − 상각 비용) 비율로 나눴습니다. 약정과 무관한 할인도 섞여 있으므로 추정치이며, 아래 수치는 이 값으로 바뀌지 않습니다.',
+    wasteUnattributed: (pool: string) =>
+      `${pool}는 배분할 수 없습니다 — 이 기간에 측정 가능한 할인을 받은 소유자가 없습니다. 아무도 쓰지 않은 약정에는 청구할 수혜자가 없고, 균등하게 나누면 없는 근거를 만들어 내는 셈입니다.`,
     byDepartmentTitle: '부서별',
     byDepartmentSub: '오늘의 조직도가 아니라, 각 청구 시점에 유효했던 매핑으로 집계했습니다.',
     caveatTitle: (noun: string) => `${noun} 태그 원본 값으로 묶고 있습니다.`,
