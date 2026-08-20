@@ -1,4 +1,5 @@
 import { monthlyRate } from './commitment'
+import { explainChange } from './change'
 import { MOVER_FLOOR } from './digest'
 import type { Anomaly, Budget } from './provider/types'
 import type { ExpiryGroup } from './commitment'
@@ -117,6 +118,15 @@ export interface FindingsInput {
   }
 }
 
+/**
+ * How many movers of one kind may crowd the list.
+ *
+ * The floor decides what is material; this decides that a summary does not
+ * enumerate. `/changes` carries both driver tables in full, and a findings list
+ * filled with eight services has stopped summarising everything else on it.
+ */
+const DRIVERS_PER_DIRECTION = 1
+
 function spendMoved(input: FindingsInput): readonly Finding[] {
   const previous = input.previousTotal
   // No rate without a denominator, and "up from zero" is not a percentage.
@@ -171,6 +181,82 @@ function optimization(input: FindingsInput): readonly Finding[] {
   ]
 }
 
+function drivers(input: FindingsInput): readonly Finding[] {
+  if (input.previous === undefined) return []
+
+  // The label is carried into the result and never read here — findings name
+  // their window when the dictionary renders them, where the locale is known.
+  const breakdown = explainChange(input.previous, input.current, { currentPeriod: '' })
+
+  return [
+    ...breakdown.increases.slice(0, DRIVERS_PER_DIRECTION),
+    ...breakdown.decreases.slice(0, DRIVERS_PER_DIRECTION),
+  ].map((contribution) => ({
+    code: 'driver' as const,
+    weight: Math.abs(contribution.change),
+    basis: 'period' as const,
+    service: contribution.key,
+    shareOfChange: contribution.shareOfChange,
+    change: contribution.change,
+  }))
+}
+
+function anomalies(input: FindingsInput): readonly Finding[] {
+  if (input.anomaliesInPeriod.length === 0) return []
+
+  // One line, not one per anomaly. The count and the money are what belongs in
+  // a summary; /anomalies is where they are listed.
+  const impact = input.anomaliesInPeriod.reduce((sum, item) => sum + item.impact, 0)
+
+  return [
+    {
+      code: 'anomaly',
+      weight: impact,
+      basis: 'period',
+      count: input.anomaliesInPeriod.length,
+      impact,
+    },
+  ]
+}
+
+function untagged(input: FindingsInput): readonly Finding[] {
+  const coverage = input.coverage
+  if (coverage === undefined || coverage.totalCost <= 0) return []
+
+  const amount = coverage.totalCost - coverage.fullyTaggedCost
+  if (amount <= 0) return []
+
+  return [
+    {
+      code: 'untagged',
+      weight: amount,
+      basis: 'period',
+      ratio: amount / coverage.totalCost,
+      amount,
+    },
+  ]
+}
+
+function budgets(input: FindingsInput): readonly Finding[] {
+  // Monthly, not period. `monthlyLimit` and `actual` are a month's figures, so
+  // measuring an overrun against a six-month total would divide it by six.
+  return (input.budgets ?? [])
+    .filter((item) => item.actual > item.monthlyLimit || item.forecast > item.monthlyLimit)
+    .map((item) => {
+      const breached = item.actual > item.monthlyLimit
+      const overBy = (breached ? item.actual : item.forecast) - item.monthlyLimit
+
+      return {
+        code: 'budget' as const,
+        weight: overBy,
+        basis: 'monthly' as const,
+        name: item.name,
+        overBy,
+        breached,
+      }
+    })
+}
+
 /**
  * Put every weight on one scale, in dollars per month.
  *
@@ -199,7 +285,15 @@ function sortKey(finding: Finding, days: number): number {
  * outranks an anomaly depends on the amounts, not on a taxonomy.
  */
 export function buildFindings(input: FindingsInput): readonly Finding[] {
-  const found: readonly Finding[] = [...spendMoved(input), ...cliff(input), ...optimization(input)]
+  const found: readonly Finding[] = [
+    ...spendMoved(input),
+    ...drivers(input),
+    ...anomalies(input),
+    ...cliff(input),
+    ...untagged(input),
+    ...budgets(input),
+    ...optimization(input),
+  ]
 
   // A period with no spend has no scale to be material against, so every floor
   // is zero and nothing is filtered rather than everything being. Same choice

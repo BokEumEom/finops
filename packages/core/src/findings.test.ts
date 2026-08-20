@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildFindings, type FindingsInput } from './findings'
 import type { Commitment, ExpiryGroup } from './commitment'
+import type { Anomaly, Budget } from './provider/types'
 
 const input = (over: Partial<FindingsInput> = {}): FindingsInput => ({
   total: 100_000,
@@ -129,5 +130,103 @@ describe('buildFindings — monthly basis', () => {
     )
 
     expect(found.map((f) => f.code)).toEqual(['spend-moved', 'cliff'])
+  })
+})
+
+const anomaly = (over: Partial<Anomaly> = {}): Anomaly => ({
+  id: 'a1',
+  detectedOn: '2026-07-14',
+  startDate: '2026-07-14',
+  endDate: '2026-07-15',
+  accountName: 'prod',
+  serviceName: 'AmazonRDS',
+  impact: 4_000,
+  baseline: 1_000,
+  cause: 'spike',
+  ...over,
+})
+
+const budget = (over: Partial<Budget> = {}): Budget => ({
+  id: 'b1',
+  name: 'Platform',
+  scope: 'team',
+  scopeValue: 'platform',
+  monthlyLimit: 10_000,
+  actual: 12_000,
+  forecast: 13_000,
+  ...over,
+})
+
+describe('buildFindings — period sources', () => {
+  it('names the largest mover in each direction, not every mover', () => {
+    const found = buildFindings(
+      input({
+        total: 100_000,
+        previous: new Map([
+          ['AmazonRDS', 10_000],
+          ['AmazonEC2', 30_000],
+          ['AmazonS3', 20_000],
+        ]),
+        current: new Map([
+          ['AmazonRDS', 40_000],
+          ['AmazonEC2', 10_000],
+          ['AmazonS3', 19_000],
+        ]),
+      }),
+    )
+
+    const drivers = found.filter((f) => f.code === 'driver')
+    // One up, one down. /changes has both tables in full; a summary crowded by
+    // one kind stops summarising the others.
+    expect(drivers).toHaveLength(2)
+    expect(drivers.map((d) => (d.code === 'driver' ? d.service : ''))).toEqual([
+      'AmazonRDS',
+      'AmazonEC2',
+    ])
+  })
+
+  it('reports anomalies as one line, because /anomalies enumerates them', () => {
+    const found = buildFindings(
+      input({ total: 100_000, anomaliesInPeriod: [anomaly(), anomaly({ id: 'a2', impact: 3_000 })] }),
+    )
+
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ code: 'anomaly', count: 2, impact: 7_000 })
+  })
+
+  it('separates untagged cost from the total it is a share of', () => {
+    const found = buildFindings(
+      input({ total: 100_000, coverage: { totalCost: 100_000, fullyTaggedCost: 70_000 } }),
+    )
+
+    expect(found[0]).toMatchObject({ code: 'untagged', amount: 30_000, ratio: 0.3 })
+  })
+
+  it('treats a budget as monthly, because its limit is', () => {
+    const found = buildFindings(input({ total: 600_000, days: 182, budgets: [budget()] }))
+
+    expect(found[0]).toMatchObject({
+      code: 'budget',
+      basis: 'monthly',
+      name: 'Platform',
+      overBy: 2_000,
+      breached: true,
+    })
+  })
+
+  it('reports a forecast breach that has not happened yet', () => {
+    const found = buildFindings(
+      input({
+        total: 600_000,
+        days: 182,
+        budgets: [budget({ actual: 9_000, forecast: 13_000 })],
+      }),
+    )
+
+    expect(found[0]).toMatchObject({ code: 'budget', overBy: 3_000, breached: false })
+  })
+
+  it('is empty when nothing clears its floor', () => {
+    expect(buildFindings(input({ total: 100_000 }))).toEqual([])
   })
 })
