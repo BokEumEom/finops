@@ -5,11 +5,18 @@ import { StackedColumns } from '@/components/chart/StackedColumns'
 import { TableView } from '@/components/chart/TableView'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
+import { FindingList } from '@/components/ui/FindingList'
 import { RangeBar } from '@/components/ui/RangeBar'
 import { Segmented } from '@/components/ui/Segmented'
 import { StatTile } from '@/components/ui/StatTile'
 import Link from 'next/link'
-import { groupByExpiry } from '@finops/core'
+import {
+  buildFindings,
+  daysUntil,
+  groupByExpiry,
+  quickWins,
+  summarizeOptimizations,
+} from '@finops/core'
 import { OTHER_LABEL, buildColorScale, orderSeries } from '@/lib/colors'
 import { foldTopN, getPageContext, pivot, rank, type SearchParams } from '@/lib/page-data'
 import { previousRange, quickPicks } from '@/lib/ranges'
@@ -42,7 +49,7 @@ export default async function OverviewPage({
   // the totals and the composition could be read as different measurements.
   const stacked = params['trend'] !== 'total'
 
-  const [total, priorTotal, listTotal, billedTotal, trend, byService, priorByService, coverage, anomalies, commitmentReport] =
+  const [total, priorTotal, listTotal, billedTotal, trend, byService, priorByService, coverage, anomalies, commitmentReport, budgets, optimizationReport] =
     await Promise.all([
       store.totalCost(range, metric),
       // The prior window can fall outside what the provider keeps — the year
@@ -62,6 +69,13 @@ export default async function OverviewPage({
       store.tagCoverage(range, metric, ['team', 'service', 'env']),
       store.listAnomalies(),
       store.commitments(range, grain),
+      // Budgets is the AWS Budgets API, not Cost Explorer — no per-request
+      // charge. A failure costs its own findings and nothing else, the same way
+      // the missing prior total does above.
+      store.listBudgets().catch(() => []),
+      // Cost Optimization Hub is free. An unenrolled account returns a report
+      // with `unavailable` set rather than throwing, which yields no finding.
+      store.optimizations().catch(() => null),
     ])
 
   const hasComparison = priorTotal !== null && priorTotal > 0
@@ -118,7 +132,37 @@ export default async function OverviewPage({
   // count, which was already the headline of its own screen — a tile that
   // repeats a number one click away is spending the most valuable space on the
   // dashboard to say nothing new.
-  const nextCliff = groupByExpiry(commitmentReport.commitments, meta.endDate)[0]
+  const expiryGroups = groupByExpiry(commitmentReport.commitments, meta.endDate)
+  const nextCliff = expiryGroups[0]
+
+  const optimizationSummary =
+    optimizationReport === null || optimizationReport.optimizations.length === 0
+      ? undefined
+      : {
+          identifiedMonthly: summarizeOptimizations(optimizationReport.optimizations)
+            .totalMonthlySavings,
+          quickWinMonthly: quickWins(optimizationReport.optimizations).reduce(
+            (sum, win) => sum + win.monthlySavings,
+            0,
+          ),
+        }
+
+  const findings = buildFindings({
+    total,
+    ...(priorTotal !== null ? { previousTotal: priorTotal } : {}),
+    // Elapsed days, not bucket count. `DateRange` is half-open — inclusive
+    // start, exclusive end — so this is exactly the length of the window. A
+    // monthly-grain range has partial buckets at each end, and dividing by
+    // their number is the error §9 records twice.
+    days: daysUntil(range.end, range.start),
+    current: currentCosts,
+    previous: priorCosts,
+    anomaliesInPeriod: anomaliesInRange,
+    coverage: { totalCost: coverage.totalCost, fullyTaggedCost: coverage.fullyTaggedCost },
+    expiry: expiryGroups,
+    budgets,
+    ...(optimizationSummary ? { optimization: optimizationSummary } : {}),
+  })
 
   return (
     <>
@@ -244,6 +288,21 @@ export default async function OverviewPage({
             }
           />
         )}
+      </div>
+
+      <div style={{ marginBottom: 16 }}>
+        <Card title={t.overview.findingsTitle} subtitle={t.overview.findingsSub}>
+          <FindingList
+            findings={findings}
+            t={t}
+            fmt={fmt}
+            window={
+              grain === 'monthly'
+                ? t.common.months(trend.rows.length)
+                : t.common.days(trend.rows.length)
+            }
+          />
+        </Card>
       </div>
 
       <div className="grid" style={{ marginBottom: 16 }}>
