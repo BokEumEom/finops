@@ -733,7 +733,7 @@ green CI as a merge requirement.
 | Q2 | Project name — `finops-dashboard` is descriptive but unmemorable and possibly contested on npm | Before v0.1.0 |
 | Q3 | Does self-hosting ever become a first-class target, or stay a permanent non-goal? | M3 |
 | Q4 | Multi-currency: normalize to one reporting currency, or preserve billing currency per row? FOCUS supports both | M1.1 |
-| Q5 | Turso vs. Neon at M3 — Turso wins on dialect continuity and HTTP; Neon wins on maturity. Revisit with real data volumes | M3 |
+| Q5 | Turso vs. Neon — **deferred 2026-08-20, with the question sharpened.** "Revisit with real data volumes" assumed M3's bulk plane. The writes actually blocked are not that: the M8 lifecycle is hundreds of small rows, the M10 audit sink is short append-only events. Volume is therefore answered and decides nothing; **three deploy targets** decide it. libSQL runs `file:` where the filesystem persists and `libsql://` only where it does not, keeping one dialect and a container that needs no account; Neon adds a second dialect beside the SQLite seed store and makes a self-hoster run Postgres to get a feature. Recommendation when picked up: libSQL behind an *optional* store, M8 lifecycle first | M8 lifecycle, or M3 |
 
 ## 13. References
 

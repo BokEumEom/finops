@@ -16,7 +16,7 @@ closes, a decision changes, or a known gap opens or closes.
 | | |
 | --- | --- |
 | **Milestones done** | M0 foundation · M1 seeded screens · M2 AWS live plane · M2.5 portable deployment · i18n (en/ko) · M4 commitments (§3) · M5 unit economics — minus elasticity (§3) · M7 allocation mapping — tag rules only (§3) · M8 workload optimization — minus lifecycle (§3) · M9 delivery — webhook only (§3) · **M10 authentication — OIDC SSO, viewer/admin** |
-| **Next up** | Nothing scheduled. The open choices are in §7 |
+| **Next up** | Nothing scheduled. Storage deferred 2026-08-20 with the reasoning in §7; the open choices are there too |
 | **Deploy targets** | Docker · AWS (ECS/EKS/EC2) · Vercel. All three supported; none is "the" target |
 | **Tests** | 441 passing across 34 files |
 | **Checks** | `bun run check` = typecheck + lint (incl. boundary policy) + read-only IAM assertion + tests |
@@ -190,7 +190,7 @@ tense and it read as shipped.
 | --- | --- | --- |
 | **Recommendation lifecycle (acknowledge / snooze / dismiss)** | M8, unbuilt | The one thing in this project that genuinely needs writable state: "we looked at this and decided not to" is not derivable from anything. Recommendations are listed and forgotten, and a rejected one reappears every week looking new |
 | Zero-savings recommendations are dropped, including real ones | M8 | `estimatedMonthlySavings <= 0` is filtered as noise. Account 571279452153 returns four ECS services where Compute Optimizer recommends halving 512 vCPU/1024 MB to 256/512 and prices the saving at **$0** — so four genuine rightsizings are absent, and the resource count excludes them. Understatement, not error; the alternative is $0 rows on a page about saving money |
-| **No audit of who read what** | M10, unbuilt | `currentPrincipal()` now returns a person, so the question is answerable — nothing records it. Needs a sink, which is the storage decision this project keeps deferring |
+| **No audit of who read what** | M10, unbuilt | `currentPrincipal()` now returns a person, so the question is answerable — nothing records it. Needs a sink, and the storage decision behind it was taken on 2026-08-20: deferred, with the engine argument settled (§7) |
 | Sessions cannot be revoked individually | M10, by design | The session is a signed cookie, not a row (ADR-0009). Removing someone at the IdP stops a *new* session; the one in their browser lives out its TTL. Levers are `FINOPS_SESSION_TTL_HOURS` and rotating the signing secret, which signs everyone out |
 | Per-team scoping | M10, deferred | Every viewer sees every team's costs. A filter on every query in the product, and one that fails open shows one team another's bill while looking correct |
 | `getMeta` reports the currency last *observed*, not the account's | — | Every screen formats with it. A process that serves `getMeta` before any cost query still answers USD. Cost Explorer only reports a unit alongside an amount, and `getMeta` makes no billable call |
@@ -358,19 +358,40 @@ spend, volume comes from a CSV that the seeded demo also writes so the demo runs
 the real ingestion path, and short periods are marked rather than divided.
 Elasticity needs hourly cost and stays in §3.
 
+**Storage stays deferred (decided 2026-08-20), and the question is now sharper.**
+ADR-0003 left Turso-vs-Neon open "until real data volumes", scoped to M3's bulk
+plane. The writes that are actually blocked are not that: the M8 lifecycle is
+hundreds of small rows and the M10 audit sink is short append-only events. So the
+volume question is answered, and it does not decide anything — **three deploy
+targets** do. libSQL runs `file:` where the filesystem persists (Docker, ECS,
+EC2) and `libsql://` only where it does not (Vercel), which keeps one SQL dialect
+and keeps `docker run` needing no account; Neon adds a second dialect to a
+codebase whose seed store is SQLite, and makes a self-hoster run Postgres to get
+a feature. The recommendation when this is picked up is libSQL behind an
+*optional* store, with the M8 lifecycle as the first consumer — unconfigured, the
+feature says so, the way an unenrolled Hub and a half-configured gate already do.
+Deferring costs little: `CostStore` exists for exactly this.
+
 Nothing remaining has a date. The open choices, in the order I would take them:
 
 1. **Overview redesign** — a period-over-period waterfall that reconciles to the
    delta, Top-5 small multiples on a shared axis (stacked bars cannot show a
    single service's trend), and a derived findings list. Analysis and reasoning
-   are in the conversation of 2026-08-18; roughly half the findings are
-   computable today and the rest need M5.
-2. **M7 allocation mapping layer** — closes the gap where documentation was
-   wrong, and stops a team rename rewriting history.
-3. **M5 unit economics** — worth waiting for FOCUS 1.5, which introduces the
-   Price Sheet and token economics precisely for this.
-4. ~~**Authentication**~~ — shipped as M10. A settings UI is no longer blocked on
-   identity, only on storage.
+   are in the conversation of 2026-08-18. It said roughly half the findings were
+   computable and the rest needed M5; M5 has since shipped, so the whole list is
+   computable now.
+2. **M7's remainder** — account rules reach no screen, resource-id patterns are
+   unimplemented, and commitment-benefit redistribution is unbuilt. The tag half
+   shipped 2026-08-19.
+3. **M5 elasticity** — the one part of M5 that did not ship. Needs hourly cost,
+   which means the adapter has to declare a grain it currently refuses, and Cost
+   Explorer keeps hourly for 14 days.
+4. **M6 Azure adapter**, with the `provider-conformance` suite it was deferred
+   for. The extensibility claim is enforced by the boundary lint and unproven by
+   any second provider.
+5. ~~**Authentication**~~ — shipped as M10.
+6. **Storage-dependent work** — M8 lifecycle, M10 audit. Deferred above, not
+   dropped.
 
 **Counter-argument, now settled:** §4 was a live exposure rather than a future
 cost, and it came first. What remains of it is narrower — an unconfigured
