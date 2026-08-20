@@ -113,3 +113,6 @@ export type {
   OptimizationReport,
   OptimizationSummary,
 } from './optimization'
+
+export { buildFindings } from './findings'
+export type { Finding, FindingBasis, FindingCode, FindingsInput } from './findings'

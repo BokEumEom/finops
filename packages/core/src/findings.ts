@@ -257,6 +257,31 @@ function budgets(input: FindingsInput): readonly Finding[] {
     })
 }
 
+/** Round to whole cents so a fractional per-unit delta times a large volume
+ *  cannot leave float drift in a number this list sorts and filters on. */
+function cents(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+function unitCost(input: FindingsInput): readonly Finding[] {
+  const metric = input.unitCost
+  if (metric === undefined || metric.previous === undefined || metric.previous <= 0) return []
+
+  // A per-unit figure is not comparable to the other weights until it is
+  // multiplied by the units it applied to. Cost per order moves in fractions of
+  // a cent; ranking that against a $40,000 swing needs both in the same money.
+  return [
+    {
+      code: 'unit-cost',
+      weight: cents(Math.abs(metric.current - metric.previous) * metric.volume),
+      basis: 'period',
+      label: metric.label,
+      unit: metric.unit,
+      change: (metric.current - metric.previous) / metric.previous,
+    },
+  ]
+}
+
 /**
  * Put every weight on one scale, in dollars per month.
  *
@@ -293,6 +318,7 @@ export function buildFindings(input: FindingsInput): readonly Finding[] {
     ...untagged(input),
     ...budgets(input),
     ...optimization(input),
+    ...unitCost(input),
   ]
 
   // A period with no spend has no scale to be material against, so every floor

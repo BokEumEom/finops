@@ -275,3 +275,43 @@ describe('buildFindings — period sources', () => {
     ])
   })
 })
+
+describe('buildFindings — cost per unit', () => {
+  it('weights a per-unit change by the units it applied to', () => {
+    // $0.40 → $0.45 across 1,000,000 orders is $50,000 of period money.
+    const found = buildFindings(
+      input({
+        total: 1_000_000,
+        unitCost: { label: 'order', unit: 'orders', current: 0.45, previous: 0.4, volume: 1_000_000 },
+      }),
+    )
+
+    expect(found[0]).toMatchObject({ code: 'unit-cost', label: 'order', weight: 50_000 })
+    expect(found[0]?.code === 'unit-cost' && found[0].change).toBeCloseTo(0.125)
+  })
+
+  it('says nothing without a previous figure to compare against', () => {
+    const found = buildFindings(
+      input({
+        total: 1_000_000,
+        unitCost: { label: 'order', unit: 'orders', current: 0.45, volume: 1_000_000 },
+      }),
+    )
+
+    expect(found).toEqual([])
+  })
+
+  it('drops a per-unit move that is immaterial once multiplied out', () => {
+    // A tenth of a cent across 1,000,000 orders is $1,000, under the $10,000
+    // floor for this period. The raw per-unit delta looks tiny either way; the
+    // point is that the comparison happens in money, not in cents per order.
+    const found = buildFindings(
+      input({
+        total: 1_000_000,
+        unitCost: { label: 'order', unit: 'orders', current: 0.401, previous: 0.4, volume: 1_000_000 },
+      }),
+    )
+
+    expect(found).toEqual([])
+  })
+})
