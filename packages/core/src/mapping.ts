@@ -24,13 +24,16 @@ import type { AllocationInput } from './allocation'
  * history.
  */
 
-export type MatchKind = 'tag' | 'account'
+export type MatchKind = 'tag' | 'account' | 'resource'
 
 export interface MappingRule {
   readonly match: MatchKind
-  /** Tag key this rule reads. Empty for an account rule. */
+  /** Tag key this rule reads. Empty for an account or resource rule. */
   readonly key: string
-  /** Tag value or account id. */
+  /**
+   * Tag value, account id, or — for a `resource` rule — a `*` glob against the
+   * resource id.
+   */
   readonly value: string
   /** Stable identifier. The one thing that must not change when a team renames. */
   readonly entity: string
@@ -66,6 +69,37 @@ function covers(rule: MappingRule, date: string): boolean {
 }
 
 /**
+ * `*` and nothing else.
+ *
+ * A naming convention is a prefix, a suffix, or a fragment — `acme-payments-*`,
+ * `*-prod`, `*-delivery-*`. Regular expressions would cover more and would put a
+ * language nobody asked for into a CSV an operator maintains by hand, where a
+ * stray `.` or `+` silently changes which team gets billed.
+ */
+function globToRegExp(pattern: string): RegExp {
+  const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\*/g, '.*')
+  return new RegExp(`^${escaped}$`)
+}
+
+/**
+ * How many characters a pattern actually commits to.
+ *
+ * Two globs can match one resource — `*-delivery-*` and `acme-delivery-db-*`
+ * both match `acme-delivery-db-3` — and unlike exact values that cannot be
+ * detected when the file is loaded. The loader still refuses two *identical*
+ * patterns; for the rest, the answer has to be a rule rather than an accident.
+ *
+ * So the most specific wins, and specificity is the count of literal characters.
+ * The property that matters is not that this is the cleverest resolution but
+ * that it does not depend on the order of lines in the file — sorting the
+ * mapping must not change the report, which is the same guarantee the overlap
+ * check gives the exact-match kinds.
+ */
+function specificity(pattern: string): number {
+  return pattern.replace(/\*/g, '').length
+}
+
+/**
  * The rule in force for a value on a date, if any.
  *
  * Returns `undefined` rather than a fallback. A value with no rule is a gap in
@@ -78,13 +112,18 @@ export function resolveEntity(
 ): ResolvedEntity | undefined {
   const match = query.match ?? 'tag'
 
-  const found = rules.find(
-    (rule) =>
-      rule.match === match &&
-      (match === 'account' || rule.key === query.key) &&
-      rule.value === query.value &&
-      covers(rule, query.date),
+  const candidates = rules.filter(
+    (rule) => rule.match === match && covers(rule, query.date) && (match === 'tag' ? rule.key === query.key : true),
   )
+
+  const found =
+    match === 'resource'
+      ? // Most specific first, so which rule applies is a property of the rules
+        // rather than of their order in the file.
+        [...candidates]
+          .filter((rule) => globToRegExp(rule.value).test(query.value))
+          .sort((a, b) => specificity(b.value) - specificity(a.value))[0]
+      : candidates.find((rule) => rule.value === query.value)
 
   if (found === undefined) return undefined
 

@@ -319,6 +319,10 @@ export const en = {
     colAccount: 'Account',
     colService: 'Service',
     colMissing: 'Missing',
+    // A hint about where to look, never an attribution. Cost is allocated by
+    // tags and accounts; a name is evidence of a convention, not of ownership.
+    colWouldMap: 'Would map to',
+    noPattern: 'no pattern matches',
     colCost: 'Cost',
     unnamed: '(unnamed)',
     resourceDetailUnavailable:

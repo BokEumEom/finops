@@ -305,6 +305,8 @@ export const ko: Dictionary = {
     colAccount: '계정',
     colService: '서비스',
     colMissing: '누락',
+    colWouldMap: '매핑 예상',
+    noPattern: '일치하는 패턴 없음',
     colCost: '비용',
     unnamed: '(이름 없음)',
     resourceDetailUnavailable:

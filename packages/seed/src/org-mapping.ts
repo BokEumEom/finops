@@ -18,6 +18,11 @@ import { RENAME } from './series'
  *     an account rule does that a tag cannot: consolidate. `acme-legacy` is left
  *     out — the account nobody owns is exactly the row the unmapped list exists
  *     to surface, and on the account dimension it is the whole demonstration.
+ *  4. **Resource patterns.** The generator writes the team into every resource
+ *     name whether or not it also tagged it, which is what a real naming
+ *     convention looks like. So the untagged resources on the Coverage screen
+ *     have a probable owner written on them, and `dataeng` is left out there too
+ *     — a column that always fills in reads as certainty, which this is not.
  */
 
 /** Left out on purpose, to populate the unmapped backlog. */
@@ -72,6 +77,17 @@ export function buildOrgMappingCsv(): string {
     if (owner === undefined) continue
 
     rows.push(`account,,${account.id},${owner.entity},${owner.label},${owner.department},,`)
+  }
+
+  // Matched against the resource id, which carries the name — `elacomclo-order-2-2`
+  // inside its ARN. The team id, not the tag value: a resource keeps the name it
+  // was created with when the team retags, which is exactly why the convention
+  // is worth reading and exactly why it is a hint rather than an allocation.
+  for (const team of TEAMS) {
+    if (team.id === UNMAPPED_TEAM) continue
+    const named = team.id === RENAME.to ? RENAME.from : team.id
+
+    rows.push(`resource,,*-${named}-*,${team.id},${team.name},${team.department},,`)
   }
 
   return [header, ...rows].join('\n') + '\n'

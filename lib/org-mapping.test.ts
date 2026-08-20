@@ -112,9 +112,39 @@ tag,team,payments,payments,2026-08-01,2026-07-01
   })
 
   it('rejects an unknown match kind rather than ignoring the row', () => {
+    // This example used to be `resource`, which is now a supported kind. A test
+    // whose subject quietly became valid is a test that stops testing.
     expect(() =>
-      parseMappingRules(`match,key,value,entity\nresource,,i-123,platform\n`),
+      parseMappingRules(`match,key,value,entity\nsubscription,,sub-1,platform\n`),
     ).toThrow(/row 2/)
+  })
+
+  it('does not require a key on a resource rule', () => {
+    expect(() =>
+      parseMappingRules(`match,key,value,entity\nresource,,acme-delivery-*,delivery\n`),
+    ).not.toThrow()
+  })
+
+  /**
+   * `*` on its own claims every resource in the estate, including the ones the
+   * author has never seen. A mapping that silently attributes everything to one
+   * team is worse than no mapping, because it looks complete.
+   */
+  it('refuses a resource pattern with nothing literal in it', () => {
+    expect(() => parseMappingRules(`match,key,value,entity\nresource,,*,delivery\n`)).toThrow(
+      /claims every resource/,
+    )
+  })
+
+  it('still refuses two identical resource patterns with overlapping windows', () => {
+    // Different patterns that merely overlap are resolved by specificity in
+    // `resolveEntity`; two of the *same* pattern are the ambiguity this check
+    // has always existed to catch, and globs do not exempt them from it.
+    expect(() =>
+      parseMappingRules(
+        `match,key,value,entity\nresource,,acme-*,delivery\nresource,,acme-*,platform\n`,
+      ),
+    ).toThrow(/overlapping rules/)
   })
 
   it('rejects a date that is not YYYY-MM-DD', () => {

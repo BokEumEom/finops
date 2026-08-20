@@ -213,3 +213,72 @@ describe('applyMapping', () => {
     expect(out.entities.size).toBe(0)
   })
 })
+
+describe('resolveEntity — resource patterns', () => {
+  const resourceRule = (over: Partial<MappingRule> = {}): MappingRule => ({
+    match: 'resource',
+    key: '',
+    value: 'acme-delivery-*',
+    entity: 'delivery',
+    label: 'Delivery Dispatch',
+    ...over,
+  })
+
+  const at = (value: string, rules: readonly MappingRule[]) =>
+    resolveEntity(rules, { match: 'resource', value, date: '2026-07-01' })?.entity
+
+  it('matches a prefix convention', () => {
+    expect(at('acme-delivery-worker-3', [resourceRule()])).toBe('delivery')
+    expect(at('acme-search-worker-3', [resourceRule()])).toBeUndefined()
+  })
+
+  it('matches a fragment inside an ARN, which is where names actually live', () => {
+    // The seeded estate writes resource names into the id, as AWS does for S3,
+    // RDS and Lambda. A rule that could only match a bare name would be useless
+    // against the identifier the provider actually returns.
+    expect(
+      at('arn:aws:ec2:ap-northeast-2:200000000011:instance/elacomclo-delivery-2-1', [
+        resourceRule({ value: '*-delivery-*' }),
+      ]),
+    ).toBe('delivery')
+  })
+
+  /**
+   * The property that matters is not that specificity is the cleverest rule,
+   * but that it does not depend on the order of lines in the file. Two globs
+   * can both match one resource and the loader cannot detect that the way it
+   * detects two identical values — so sorting the mapping must not change who
+   * gets billed.
+   */
+  it('gives the most specific pattern the resource, whatever order the rules are in', () => {
+    const broad = resourceRule({ value: '*-delivery-*', entity: 'delivery' })
+    const exact = resourceRule({ value: 'acme-delivery-db-*', entity: 'delivery-data' })
+
+    expect(at('acme-delivery-db-3', [broad, exact])).toBe('delivery-data')
+    expect(at('acme-delivery-db-3', [exact, broad])).toBe('delivery-data')
+  })
+
+  it('reads a pattern as a glob and not as a regular expression', () => {
+    // A CSV maintained by hand must not have a second language hiding in it. If
+    // `.` meant "any character" here, `acme.delivery` would silently claim
+    // `acme-delivery` too.
+    expect(at('acme-delivery', [resourceRule({ value: 'acme.delivery' })])).toBeUndefined()
+    expect(at('acme.delivery', [resourceRule({ value: 'acme.delivery' })])).toBe('delivery')
+  })
+
+  it('respects the effective window, like every other kind', () => {
+    const retired = resourceRule({ to: '2026-06-30' })
+
+    expect(at('acme-delivery-1', [retired])).toBeUndefined()
+  })
+
+  it('does not answer a tag lookup with a resource rule', () => {
+    expect(
+      resolveEntity([resourceRule({ value: 'payments*' })], {
+        key: 'team',
+        value: 'payments',
+        date: '2026-07-01',
+      }),
+    ).toBeUndefined()
+  })
+})

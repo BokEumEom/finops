@@ -20,7 +20,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 const rowSchema = z
   .object({
-    match: z.enum(['tag', 'account']),
+    match: z.enum(['tag', 'account', 'resource']),
     key: z.string().default(''),
     value: z.string().min(1),
     entity: z.string().min(1),
@@ -36,6 +36,14 @@ const rowSchema = z
   .refine((row) => row.from === undefined || row.to === undefined || row.from <= row.to, {
     message: 'the window ends before it starts',
     path: ['to'],
+  })
+  // `*` alone claims every resource in the estate, including the ones the rule
+  // author has never seen. A mapping file that silently attributes everything
+  // to one team is worse than no mapping at all, because it looks complete.
+  .refine((row) => row.match !== 'resource' || row.value.replace(/\*/g, '').length > 0, {
+    message:
+      'a resource pattern needs something literal in it: "*" on its own claims every resource in the estate',
+    path: ['value'],
   })
 
 export class OrgMappingError extends Error {
@@ -113,6 +121,13 @@ export function parseMappingRules(csv: string): readonly MappingRule[] {
   // detect. Two rules covering one value on one day make resolution depend on
   // row order, so the report changes when somebody sorts the file — and every
   // figure stays plausible while it does.
+  //
+  // For `resource` rules this catches identical patterns and cannot catch
+  // merely-overlapping ones: whether `*-delivery-*` and `acme-*-db` can both
+  // match some string is a question about two globs, not about two values.
+  // `resolveEntity` answers that case by specificity, which is also
+  // order-independent — so the guarantee holds either way, by a check here or
+  // by a rule there.
   for (let i = 0; i < rules.length; i += 1) {
     for (let j = i + 1; j < rules.length; j += 1) {
       const a = rules[i]
