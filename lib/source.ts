@@ -8,6 +8,7 @@ import {
   type ConnectionStatus,
 } from '@finops/registry'
 import { readAwsConfig } from './aws-config'
+import { readAzureConfig } from './azure-config'
 import { withCache } from './cached-source'
 
 /**
@@ -50,6 +51,42 @@ export function resolveSource(): ResolvedSource {
   if (cached) return cached
 
   const aws = readAwsConfig()
+  const azure = readAzureConfig()
+
+  /**
+   * AWS first, then Azure, then the seed.
+   *
+   * One provider at a time, and deliberately: every figure on every screen is a
+   * single number, and a deployment reading two clouds would have to add
+   * amounts in two currencies under two billing calendars to produce it. The
+   * cross-provider view is a real feature and it is not this one — FOCUS is
+   * what makes it possible later, and pretending it works now would produce
+   * totals nobody could reconcile with either invoice.
+   */
+  if (!aws.configured && azure.configured) {
+    const { source, budget, provider } = createCostSource({
+      providerId: 'azure',
+      connections: azure.config.connections,
+      budgetCeilingUsd: 0,
+      azure: {
+        tenantId: azure.config.tenantId,
+        clientId: azure.config.clientId,
+        clientSecret: azure.config.clientSecret,
+        costColumn: azure.config.costColumn,
+      },
+    })
+
+    cached = {
+      source: withCache(source, 'azure'),
+      isSeed: false,
+      budget,
+      connections: azure.config.connections,
+      checkAll: () => checkConnections(provider, azure.config.connections),
+      host: detectHost(),
+      usesHubRole: false,
+    }
+    return cached
+  }
 
   if (!aws.configured) {
     // A build with a provider configured leaves the 65 MB seed dataset out. If
@@ -66,7 +103,10 @@ export function resolveSource(): ResolvedSource {
     cached = {
       source: createSeedSource(),
       isSeed: true,
-      fallbackReason: aws.reason,
+      // Both reasons when both were attempted. "No AWS variables are set"
+      // alone, on a deployment that set three of the four Azure ones, names
+      // the wrong problem and sends somebody to the wrong file.
+      fallbackReason: azure.configured ? aws.reason : `${aws.reason} ${azure.reason}`,
       connections: [],
       host: detectHost(),
       usesHubRole: false,

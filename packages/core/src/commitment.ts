@@ -107,6 +107,16 @@ export type CommitmentGap =
   | 'reservation-utilization'
   /** Expiry dates need permissions beyond Cost Explorer. */
   | 'inventory'
+  /**
+   * This provider does not report commitments at all.
+   *
+   * Distinct from the two above, which are permissions and coverage gaps on a
+   * provider that otherwise answers. Azure's reservation and savings-plan
+   * figures come from a different API than cost, and reporting an empty
+   * portfolio would read as "you have no commitments" — a clean bill of health
+   * for a question that was never asked.
+   */
+  | 'unsupported'
 
 /** A day is the unit people negotiate renewals in. */
 const MS_PER_DAY = 86_400_000

@@ -9,6 +9,7 @@ import {
   type ProviderId,
 } from '@finops/core'
 import { AwsCostProvider, AwsCostSource } from '@finops/provider-aws'
+import { AzureCostProvider, AzureCostSource, AzureManagementClient } from '@finops/provider-azure'
 import { LibsqlCostStore } from '@finops/store'
 
 /**
@@ -27,6 +28,20 @@ export interface SourceRequest {
   readonly connections: readonly Connection[]
   readonly hubRoleArn?: string
   readonly budgetCeilingUsd: number
+  /**
+   * Azure client credentials, when the provider is Azure.
+   *
+   * Deliberately not a `Record<string, string>` of provider-agnostic
+   * "credentials". A field that means something different per provider is a
+   * field nothing can typecheck, and the switch below is the only place that
+   * knows which provider needs what.
+   */
+  readonly azure?: {
+    readonly tenantId: string
+    readonly clientId: string
+    readonly clientSecret: string
+    readonly costColumn?: 'Cost' | 'PreTaxCost'
+  }
 }
 
 export interface ResolvedCostSource {
@@ -41,7 +56,7 @@ export interface ConnectionStatus {
 }
 
 /** Providers this build can talk to. Adding one is an entry here plus a package. */
-const PROVIDER_IDS: readonly ProviderId[] = ['aws']
+const PROVIDER_IDS: readonly ProviderId[] = ['aws', 'azure']
 
 export function listProviderIds(): readonly ProviderId[] {
   return PROVIDER_IDS
@@ -65,6 +80,38 @@ export function createCostSource(request: SourceRequest): ResolvedCostSource {
         ...(request.hubRoleArn ? { hubRoleArn: request.hubRoleArn } : {}),
       })
       return { source, budget, provider }
+    }
+
+    /**
+     * The whole extensibility claim, as a case.
+     *
+     * Everything a screen needs was already reachable through `CostSource`, so
+     * this is the only file that changed to add a second cloud. The budget is
+     * created and handed back unused: Cost Management is not metered per query,
+     * `costPerQueryUsd` says 0, and the meter reads zero rather than being
+     * absent — a page that shows API spend should show "nothing" rather than a
+     * gap that reads as "unknown".
+     */
+    case 'azure': {
+      if (!request.azure) {
+        throw new Error('Azure needs a tenant, a client id and a client secret, and none were given.')
+      }
+
+      const client = new AzureManagementClient({
+        tenantId: request.azure.tenantId,
+        clientId: request.azure.clientId,
+        clientSecret: request.azure.clientSecret,
+      })
+      const options = {
+        client,
+        ...(request.azure.costColumn ? { costColumn: request.azure.costColumn } : {}),
+      }
+
+      return {
+        source: new AzureCostSource({ ...options, connections: request.connections }),
+        budget,
+        provider: new AzureCostProvider(options),
+      }
     }
 
     default:

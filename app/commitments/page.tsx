@@ -9,9 +9,11 @@ import {
   summarizeLoss,
   summarizeRecommendations,
   type Commitment,
+  type CommitmentGap,
   type PurchaseRecommendation,
   type PaymentOption,
 } from '@finops/core'
+import type { Dictionary } from '@/lib/i18n/dictionaries/en'
 import { Legend } from '@/components/chart/Legend'
 import { RatioChart, RatioTableView } from '@/components/chart/RatioChart'
 import { StackedColumns } from '@/components/chart/StackedColumns'
@@ -166,11 +168,12 @@ export default async function CommitmentsPage({
           <span aria-hidden style={{ lineHeight: 1.4 }}>
             ◆
           </span>
-          <p style={{ margin: 0 }}>
-            {report.unavailable === 'inventory'
-              ? t.commitments.gapInventory
-              : t.commitments.gapReservationUtilization}
-          </p>
+          {/* A lookup rather than a ternary. The ternary sent every code it did
+              not name to the reservation-utilization sentence, so a third gap
+              would have explained itself as the wrong thing while typechecking.
+              A `Record` over the union fails to compile until a new code has
+              something to say — the same guarantee the findings switch has. */}
+          <p style={{ margin: 0 }}>{gapNotice(t)[report.unavailable]}</p>
         </div>
       ) : null}
 
@@ -627,4 +630,20 @@ function CommitmentRow({
       </td>
     </tr>
   )
+}
+
+/**
+ * One sentence per gap code, held together by the compiler.
+ *
+ * The provider layer returns a code and never prose — it has no language, and
+ * returning English put an untranslated paragraph in the middle of a Korean page
+ * once already, on the one paragraph explaining why the numbers below it are
+ * incomplete.
+ */
+function gapNotice(t: Dictionary): Record<CommitmentGap, string> {
+  return {
+    inventory: t.commitments.gapInventory,
+    'reservation-utilization': t.commitments.gapReservationUtilization,
+    unsupported: t.commitments.gapUnsupported,
+  }
 }

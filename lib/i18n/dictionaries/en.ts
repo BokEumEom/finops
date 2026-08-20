@@ -436,6 +436,8 @@ export const en = {
 
     gapReservationUtilization:
       'Cost Explorer returned no reservation utilization for this window, so the utilization, unused-commitment, and savings figures below cover Savings Plans only. The reservations in the inventory are not represented in them, and the real saving is higher than shown.',
+    gapUnsupported:
+      'This provider does not report commitments. Reservations and savings plans are a separate Azure API, and an empty portfolio here would read as "you have none" — which is a clean bill of health for a question that was never asked.',
     gapInventory:
       'Commitment expiry dates are unavailable. They need savingsplans:DescribeSavingsPlans and rds:DescribeReservedDBInstances, which Cost Explorer does not provide. Coverage and utilization below are unaffected.',
     expiryTitle: 'Expiring soon',

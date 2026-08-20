@@ -418,6 +418,8 @@ export const ko: Dictionary = {
 
     gapReservationUtilization:
       'Cost Explorer가 이 구간의 예약 사용률을 반환하지 않아, 아래의 사용률·미사용 약정·절감액은 Savings Plans만 반영합니다. 인벤토리에 있는 예약은 포함되어 있지 않으며, 실제 절감액은 표시된 값보다 큽니다.',
+    gapUnsupported:
+      '이 공급자는 약정을 보고하지 않습니다. Azure에서 예약과 절감 플랜은 별도 API이고, 여기서 빈 목록을 보여 주면 「약정이 없다」로 읽힙니다 — 묻지도 않은 질문에 이상 없음이라고 답하는 셈입니다.',
     gapInventory:
       '약정 만료일을 가져올 수 없습니다. savingsplans:DescribeSavingsPlans와 rds:DescribeReservedDBInstances 권한이 필요한데 Cost Explorer로는 제공되지 않습니다. 아래 커버리지와 사용률은 영향을 받지 않습니다.',
     expiryTitle: '만료 임박',

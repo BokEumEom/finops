@@ -8,6 +8,11 @@ export default defineConfig({
       '@finops/store': resolve(import.meta.dirname, 'packages/store/src/index.ts'),
       '@finops/core': resolve(import.meta.dirname, 'packages/core/src/index.ts'),
       '@finops/provider-aws': resolve(import.meta.dirname, 'packages/provider-aws/src/index.ts'),
+      '@finops/provider-azure': resolve(import.meta.dirname, 'packages/provider-azure/src/index.ts'),
+      '@finops/provider-conformance': resolve(
+        import.meta.dirname,
+        'packages/provider-conformance/src/index.ts',
+      ),
       '@finops/registry': resolve(import.meta.dirname, 'packages/registry/src/index.ts'),
       '@finops/seed': resolve(import.meta.dirname, 'packages/seed/src/index.ts'),
       '@': import.meta.dirname,
