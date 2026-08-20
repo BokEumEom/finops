@@ -1,6 +1,7 @@
 import { BarList } from '@/components/chart/BarList'
 import { Legend } from '@/components/chart/Legend'
 import { MultiLine } from '@/components/chart/MultiLine'
+import { SmallMultiples } from '@/components/chart/SmallMultiples'
 import { StackedColumns } from '@/components/chart/StackedColumns'
 import { TableView } from '@/components/chart/TableView'
 import { Card, PageHead } from '@/components/ui/Card'
@@ -60,6 +61,14 @@ export default async function OverviewPage({
   // same bars — not two charts, which is what this page shipped and which meant
   // the totals and the composition could be read as different measurements.
   const stacked = params['trend'] !== 'total'
+
+  // Overlaid by default: the shared money axis is the comparison the reference
+  // report asks for, and it is the right answer whenever the five services are
+  // within an order of magnitude of each other. Panels are for when they are
+  // not — which is the live account exactly, where CloudWatch dominates and the
+  // other four are flat lines along the bottom. Same data, different question,
+  // and the subtitle changes with the choice so neither reading is silent.
+  const panels = params['top'] === 'panels'
 
   const [total, priorTotal, listTotal, billedTotal, trend, byService, priorByService, coverage, anomalies, commitmentReport, budgets, optimizationReport, metrics] =
     await Promise.all([
@@ -121,6 +130,10 @@ export default async function OverviewPage({
   const colorFor = buildColorScale(serviceRanking.map((s) => s.key))
   const series = orderSeries(serviceRanking, colorFor)
   const composition = pivot(charted, 'ServiceName')
+
+  // Taken once and handed to whichever encoding is showing, so the two cannot
+  // draw different sets of five.
+  const topServices = series.filter((s) => s.key !== OTHER_LABEL).slice(0, 5)
 
   const totalSeries = [{ key: t.common.total, color: 'var(--series-1)' }]
   const totalBuckets = trend.rows.map((r) => ({
@@ -402,14 +415,34 @@ export default async function OverviewPage({
       </div>
 
       <div className="grid grid-2" style={{ marginBottom: 16 }}>
-        <Card title={t.overview.topServicesTitle} subtitle={t.overview.topServicesSub}>
-          <MultiLine
-            data={composition}
-            series={series.filter((s) => s.key !== OTHER_LABEL).slice(0, 5)}
-            currency={currency}
-            grain={grain}
-          />
-          <Legend series={series.filter((s) => s.key !== OTHER_LABEL).slice(0, 5)} />
+        <Card
+          title={t.overview.topServicesTitle}
+          subtitle={panels ? t.overview.topServicesPanelsSub : t.overview.topServicesSub}
+          action={
+            <Segmented
+              param="top"
+              value={panels ? 'panels' : 'overlay'}
+              label={t.filtersExtra.layout}
+              options={[
+                { value: 'overlay', label: t.filtersExtra.overlaid },
+                { value: 'panels', label: t.filtersExtra.separate },
+              ]}
+            />
+          }
+        >
+          {panels ? (
+            <SmallMultiples data={composition} series={topServices} currency={currency} grain={grain} />
+          ) : (
+            <>
+              <MultiLine
+                data={composition}
+                series={topServices}
+                currency={currency}
+                grain={grain}
+              />
+              <Legend series={topServices} />
+            </>
+          )}
         </Card>
 
         <Card title={t.overview.rankingTitle} subtitle={t.overview.rankingSub}>

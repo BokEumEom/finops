@@ -154,6 +154,12 @@ export const ko: Dictionary = {
     topServicesTitle: '주요 서비스 월별 추이 (Top 5)',
     topServicesSub:
       '선택 기간 합계 상위 5개 서비스입니다. 동일한 금액 축을 사용합니다 — 월 $9,000짜리와 $200짜리가 같은 높이로 그려지지 않습니다.',
+    topServicesPanelsSub:
+      '같은 5개를 패널 하나씩으로 나눴습니다. 각 패널은 자기 최고값에 맞춰 그려지고, 그 값을 패널에 적어 뒀습니다. 모양을 읽는 데 쓰세요 — 높이끼리는 비교할 수 없습니다. 마우스를 올리면 모든 패널의 같은 구간이 함께 표시됩니다.',
+    panelLabel: (service: string, total: string, peak: string) =>
+      `${service}: 기간 합계 ${total}, 최고 ${peak}.`,
+    panelsScale: (start: string, end: string) =>
+      `${start} ~ ${end} · 각 패널은 자기 최고값 기준입니다.`,
     rankingTitle: '서비스별 비용 순위',
     rankingSub: '선택 기간 합계 기준 내림차순.',
     moversTitle: '직전 동일 기간 대비 핵심 변동',
@@ -361,6 +367,9 @@ export const ko: Dictionary = {
     breakdown: '분해',
     totalOnly: '합계만',
     byService: '서비스별 분해',
+    layout: '배치',
+    overlaid: '겹쳐 보기',
+    separate: '나눠 보기',
     periodTotal: '기간 합계',
     lastPeriod: '마지막 달',
   },

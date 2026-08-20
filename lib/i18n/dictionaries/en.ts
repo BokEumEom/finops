@@ -153,6 +153,14 @@ export const en = {
     topServicesTitle: 'Top services over time',
     topServicesSub:
       'The five largest services by period total, on one shared money axis — so a $9k service and a $200 one do not draw the same height.',
+    // The trade-off is stated because the chart makes it. Same data, opposite
+    // choice from the sentence above, and a reader who does not know which one
+    // they are looking at can misread either.
+    topServicesPanelsSub:
+      'The same five, one panel each, every panel scaled to its own peak — printed on it. Use this to read the shapes; the heights are not comparable. Hover marks the same bucket in every panel.',
+    panelLabel: (service: string, total: string, peak: string) =>
+      `${service}: ${total} over the period, peaking at ${peak}.`,
+    panelsScale: (start: string, end: string) => `${start} – ${end}, each panel scaled to itself.`,
     rankingTitle: 'Cost ranking by service',
     rankingSub: 'Period total, largest first.',
     moversTitle: 'Key changes against the preceding period',
@@ -367,6 +375,9 @@ export const en = {
     breakdown: 'Breakdown',
     totalOnly: 'Total only',
     byService: 'By service',
+    layout: 'Layout',
+    overlaid: 'Overlaid',
+    separate: 'Separate',
     periodTotal: 'Period total',
     lastPeriod: 'Last period',
   },
