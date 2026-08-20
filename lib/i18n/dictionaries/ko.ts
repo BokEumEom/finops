@@ -567,6 +567,36 @@ export const ko: Dictionary = {
     efficiencyBetter: '단위당 비용 감소',
     efficiencyWorse: '단위당 비용 증가',
     efficiencyFlat: '변화 없음',
+    elasticityTitle: '트래픽이 늘면 비용도 따라 움직이나요?',
+    elasticitySub: (periods: number, unit: string, daily: boolean) =>
+      `지표가 온전히 덮은 ${daily ? '일' : '개월'} ${periods}구간에 대해 비용을 ${unit} 건수에 회귀시킨 결과입니다. 기간을 길게 잡을수록 대체로 더 탄력적으로 나옵니다 — 용량은 하루 단위가 아니라 달 단위로 조정되기 때문입니다.`,
+    elasticityTooShort: (min: number) =>
+      `온전히 덮인 기간이 최소 ${min}개 필요합니다. 더 짧아도 기울기는 나오고, 진짜 결과와 똑같이 그럴듯해 보입니다.`,
+    elasticityUnavailable:
+      '선을 그을 만한 데이터가 부족합니다 — 기간을 넓히거나, 지표가 화면의 기간을 덮고 있는지 확인해 보세요. 건수가 전혀 변하지 않았다면 비용 변화를 설명할 수 없고, 그것도 비어 있는 이유 중 하나입니다.',
+    posture: {
+      elastic: '비용이 트래픽을 거의 1대1로 따라갑니다. 탄력적인 인프라의 모습입니다.',
+      'partly-elastic':
+        '비용이 트래픽에 반응하지만, 청구서의 상당 부분은 따라 움직이지 않습니다. 아래의 고정 비용이 그 부분입니다.',
+      fixed:
+        '청구서가 트래픽에 거의 반응하지 않습니다. 피크에 맞춰, 혹은 아무것도 아닌 것에 맞춰 용량을 잡아 둔 것입니다 — 트래픽이 떨어지고 비용은 따라 내려가지 않는 순간까지는 효율이 훌륭해 보입니다.',
+      superlinear:
+        '비용이 트래픽보다 빠르게 늘고 있습니다. 제품이 잘될수록 효율이 떨어진다는 뜻이고, 이는 단위당 비용 상승을 다시 표현한 것이 아니라 그 원인입니다.',
+      unrelated:
+        '이 구간에서는 건수가 비용 변동을 설명하지 못하므로, 어떤 판단도 내리지 않습니다. 서로 무관한 숫자에 선을 그어도 기울기와 절편은 소수점 네 자리까지 자신 있게 나옵니다.',
+    },
+    elasticityFixed: '항상 나가는 비용',
+    elasticityFixedFoot: (share: string) => `기간 평균 지출의 ${share}`,
+    elasticityMarginal: (unit: string) => `${unit} 1건 추가 비용`,
+    elasticityMarginalFoot: (unit: string) => `평균이 아니라 한계 기준 ${unit} 1건당`,
+    elasticityResponse: '트래픽 반응도',
+    elasticityResponseFoot: '건수 1% 변화당 비용 변화율. 100%면 1대1',
+    elasticityFit: '설명력',
+    elasticityFitFoot: '비용 변동 중 건수로 설명되는 비율',
+    elasticityPeriods: '기간 수',
+    elasticityPeriodsFoot: '회귀에 쓰인 기간',
+    elasticityHourly:
+      '이 값은 시간 단위가 아니라 기간 단위입니다. 야간에 실제로 축소되는지는 다른 질문입니다 — 하루 종일 일정하게 도는 워크로드와 정오에 두 배가 되는 워크로드는, 일별 합계가 일별 트래픽을 따라가기만 하면 여기서 똑같아 보입니다. 시간별 비용은 14일치만 보관되고 이 소스는 일별로 보고합니다.',
     trendTitle: (unit: string) => `${unit} 1건당 비용 추이`,
     trendSub:
       '비용과 건수를 함께 그려 한쪽의 증가를 다른 쪽과 견주어 읽을 수 있게 했습니다. 지표가 다 채우지 못한 기간은 표시하고 비교에서 제외합니다.',

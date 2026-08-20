@@ -48,6 +48,9 @@ export type { CommitmentBenefit, WasteRedistribution, WasteShare } from './commi
 export { explainChange, foldContributions, periodChanges } from './change'
 export type { ChangeBreakdown, Contribution, PeriodChange, PeriodTotal } from './change'
 
+export { MIN_ELASTICITY_PERIODS, MIN_ELASTICITY_FIT, measureElasticity } from './elasticity'
+export type { Elasticity, ElasticityPoint, ElasticityPosture } from './elasticity'
+
 export { detectHost } from './host'
 export type { HostInfo, HostPlatform } from './host'
 

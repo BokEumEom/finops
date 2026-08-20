@@ -586,6 +586,42 @@ export const en = {
     efficiencyBetter: 'cheaper per unit',
     efficiencyWorse: 'more expensive per unit',
     efficiencyFlat: 'unchanged',
+    elasticityTitle: 'Does the bill move with traffic?',
+    // The horizon is named because the answer depends on it, and the range
+    // picker changes the horizon. Against the seeded estate the same account
+    // reads 79% over 90 days and 94% over 12 months — not a contradiction, but
+    // a reader flipping between them deserves to be told why.
+    elasticitySub: (periods: number, unit: string, daily: boolean) =>
+      `Cost fitted against ${unit} volume across ${periods} fully covered ${daily ? 'days' : 'months'}. Over a longer horizon this usually reads as more elastic: capacity gets adjusted between months, not between days.`,
+    elasticityTooShort: (min: number) =>
+      `Needs at least ${min} fully covered periods. A shorter window still produces a slope, and it looks exactly as authoritative as a real one.`,
+    elasticityUnavailable:
+      'Not enough to fit a line through — widen the range, or check that the metric covers the periods on screen. Volume that never varied cannot explain cost that did, and that is the other reason this is blank.',
+    posture: {
+      elastic: 'Cost tracks traffic, close to one for one. This is what elastic infrastructure looks like.',
+      'partly-elastic':
+        'Cost responds to traffic, but a large part of the bill does not move with it. The fixed floor below is where that part is.',
+      fixed:
+        'The bill barely responds to traffic. Capacity is provisioned for a peak, or for nothing — and the efficiency will look excellent right up until traffic falls and the bill does not follow.',
+      superlinear:
+        'Cost is growing faster than traffic. Efficiency falls as the product succeeds, which is the cause behind a rising cost per unit rather than another way of stating it.',
+      unrelated:
+        'Volume does not explain the cost movement in this window, so no posture is claimed. A line fitted through unrelated numbers still returns a confident slope and an intercept to four decimal places.',
+    },
+    elasticityFixed: 'Always-on cost',
+    elasticityFixedFoot: (share: string) => `${share} of average spend, per period`,
+    elasticityMarginal: (unit: string) => `Cost per additional ${unit}`,
+    elasticityMarginalFoot: (unit: string) => `at the margin, not the average per ${unit}`,
+    elasticityResponse: 'Response to traffic',
+    elasticityResponseFoot: 'cost movement per 1% of volume; 100% is one for one',
+    elasticityFit: 'Fit',
+    elasticityFitFoot: 'how much of the cost movement volume accounts for',
+    elasticityPeriods: 'Periods',
+    elasticityPeriodsFoot: 'in the fit',
+    // The half that is genuinely not built, said where somebody might otherwise
+    // assume it is.
+    elasticityHourly:
+      'This measures periods, not hours. Whether the fleet scales down at night is a different question: a workload running flat around the clock and one that doubles at noon look identical here if their daily totals track daily traffic. Hourly cost is kept for 14 days and this source reports daily.',
     trendTitle: (unit: string) => `Cost per ${unit} over time`,
     trendSub:
       'Spend and volume are drawn together so a rise in one can be read against the other. A period the metric does not fully cover is marked and left out of the comparison.',

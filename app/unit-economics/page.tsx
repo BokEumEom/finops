@@ -1,4 +1,10 @@
-import { unitEconomics, type BusinessMetric, type UnitEconomicsPeriod } from '@finops/core'
+import {
+  MIN_ELASTICITY_PERIODS,
+  measureElasticity,
+  unitEconomics,
+  type BusinessMetric,
+  type UnitEconomicsPeriod,
+} from '@finops/core'
 import { MultiLine } from '@/components/chart/MultiLine'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
@@ -85,6 +91,24 @@ export default async function UnitEconomicsPage({
   const totalVolume = report.periods.reduce((sum, p) => sum + p.volume, 0)
   const latest = report.latestComplete
 
+  /**
+   * The elasticity fit, from the periods already on this page.
+   *
+   * No extra query, and no new grain. A partly-covered period carries a whole
+   * period of cost against part of its volume, which drags the line toward
+   * "cost is fixed" — the same rule the ratio above already holds, applied to
+   * the regression that would otherwise inherit the distortion.
+   *
+   * How many points there are is decided by the range: 30d and 90d are daily,
+   * 12m is twelve monthly points, and 6m is six — which is below the floor and
+   * says so rather than fitting a line through it.
+   */
+  const elasticity = measureElasticity(
+    report.periods
+      .filter((period) => !period.partial)
+      .map((period) => ({ period: period.period, cost: period.cost, volume: period.volume })),
+  )
+
   return (
     <>
       <PageHead title={t.unitEconomics.title} description={t.unitEconomics.description} />
@@ -140,6 +164,76 @@ export default async function UnitEconomicsPage({
               foot={<span>{t.unitEconomics.spendFoot}</span>}
             />
           </div>
+
+          <Card
+            title={t.unitEconomics.elasticityTitle}
+            subtitle={
+              elasticity
+                ? t.unitEconomics.elasticitySub(elasticity.periods, selected.unit, grain === 'daily')
+                : t.unitEconomics.elasticityTooShort(MIN_ELASTICITY_PERIODS)
+            }
+          >
+            {elasticity === undefined ? (
+              <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                {t.unitEconomics.elasticityUnavailable}
+              </p>
+            ) : (
+              <>
+                <p style={{ margin: '0 0 16px', fontSize: 14 }}>
+                  {t.unitEconomics.posture[elasticity.posture]}
+                </p>
+
+                {/* Nothing but the fit when volume explains nothing. A floor and
+                    a marginal rate printed beside "no posture is claimed" are
+                    numbers a reader will take anyway. */}
+                {elasticity.posture === 'unrelated' ? (
+                  <div className="grid grid-2">
+                    <StatTile
+                      label={t.unitEconomics.elasticityFit}
+                      value={fmt.percent(elasticity.fit)}
+                      foot={<span>{t.unitEconomics.elasticityFitFoot}</span>}
+                    />
+                    <StatTile
+                      label={t.unitEconomics.elasticityPeriods}
+                      value={fmt.count(elasticity.periods)}
+                      foot={<span>{t.unitEconomics.elasticityPeriodsFoot}</span>}
+                    />
+                  </div>
+                ) : (
+                  <div className="grid grid-4">
+                    <StatTile
+                      label={t.unitEconomics.elasticityFixed}
+                      value={fmt.currency(elasticity.fixedCost)}
+                      foot={
+                        <span>
+                          {t.unitEconomics.elasticityFixedFoot(fmt.percent(elasticity.fixedShare))}
+                        </span>
+                      }
+                    />
+                    <StatTile
+                      label={t.unitEconomics.elasticityMarginal(selected.unit)}
+                      value={fmt.unitCost(elasticity.marginalCost)}
+                      foot={<span>{t.unitEconomics.elasticityMarginalFoot(selected.unit)}</span>}
+                    />
+                    <StatTile
+                      label={t.unitEconomics.elasticityResponse}
+                      value={fmt.percent(elasticity.elasticity)}
+                      foot={<span>{t.unitEconomics.elasticityResponseFoot}</span>}
+                    />
+                    <StatTile
+                      label={t.unitEconomics.elasticityFit}
+                      value={fmt.percent(elasticity.fit)}
+                      foot={<span>{t.unitEconomics.elasticityFitFoot}</span>}
+                    />
+                  </div>
+                )}
+
+                <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: '16px 0 0' }}>
+                  {t.unitEconomics.elasticityHourly}
+                </p>
+              </>
+            )}
+          </Card>
 
           <Card
             title={t.unitEconomics.trendTitle(selected.unit)}
