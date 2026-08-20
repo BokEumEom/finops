@@ -222,7 +222,7 @@ export const ko: Dictionary = {
   allocation: {
     title: '비용 배분',
     description:
-      '태그 값 그대로 묶은 쇼백입니다. 태그 없는 비용은 조용히 나눠 넣지 않고 그대로 보여줍니다 — 그 격차가 곧 태깅 백로그이고, 감추면 그걸 해소할 유일한 이유가 사라집니다.',
+      '태그 또는 계정 기준으로 묶은 쇼백입니다. 주인이 없는 비용은 조용히 나눠 넣지 않고 그대로 보여줍니다 — 그 격차가 곧 백로그이고, 감추면 그걸 해소할 유일한 이유가 사라집니다.',
     allocateBy: '배분 기준',
     sharedCost: '공유 비용',
     tagTeam: '팀',
@@ -243,15 +243,15 @@ export const ko: Dictionary = {
     ownersFoot: (noun: string) => `서로 다른 ${noun} 값`,
     reconcile: (total: string) =>
       `어떤 전략을 쓰든 배분됨 + 미배분은 항상 ${total}입니다 — 설계상 인보이스와 반드시 일치합니다.`,
-    unallocatedSplit: (untagged: string, unmapped: string) =>
-      `태그 없음 ${untagged} · 태그는 있으나 매핑 없음 ${unmapped} — 서로 다른 조치가 필요합니다`,
+    unallocatedSplit: (untagged: string, unmapped: string, noun: string) =>
+      `${noun} 없음 ${untagged} · 매핑 없음 ${unmapped} — 서로 다른 조치가 필요합니다`,
     mappingActive: '조직 매핑이 적용되어 있습니다.',
     mappingActiveBody: (rules: number) =>
       `${rules}개 규칙이 각 청구 시점 기준으로 태그 값을 엔티티에 연결합니다. 이름을 바꾼 팀도 한 행으로 유지되고, 조직 개편이 그 이전 기간을 다시 쓰지 않습니다.`,
     mappingMalformed: '조직 매핑 파일을 읽을 수 없습니다.',
     unmappedTitle: '매핑되지 않은 값',
-    unmappedSub: (cost: string) =>
-      `${cost}는 태그는 있지만 조직도가 아는 주인이 없습니다. 태그 없는 비용과는 다른 문제입니다 — 리소스에는 주인이 적혀 있고, 매핑이 따라가지 못한 것입니다.`,
+    unmappedSub: (cost: string, noun: string) =>
+      `${cost}는 조직도가 모르는 ${noun}에 달려 있습니다. ${noun} 자체가 없는 비용과는 다른 문제입니다 — 누가 썼는지는 이미 적혀 있고, 매핑이 따라가지 못한 것입니다.`,
     colValue: (noun: string) => `${noun} 값`,
     wasteTitle: '아무도 쓰지 않은 약정, 혜택 기준 배분',
     wasteSub: (pool: string) =>
@@ -571,7 +571,7 @@ export const ko: Dictionary = {
     efficiencyFlat: '변화 없음',
     elasticityTitle: '트래픽이 늘면 비용도 따라 움직이나요?',
     elasticitySub: (periods: number, unit: string, daily: boolean) =>
-      `지표가 온전히 덮은 ${daily ? '일' : '개월'} ${periods}구간에 대해 비용을 ${unit} 건수에 회귀시킨 결과입니다. 기간을 길게 잡을수록 대체로 더 탄력적으로 나옵니다 — 용량은 하루 단위가 아니라 달 단위로 조정되기 때문입니다.`,
+      `지표가 온전히 덮은 ${periods}${daily ? '일' : '개월'} 구간에 대해 비용을 ${unit} 건수에 회귀시킨 결과입니다. 기간을 길게 잡을수록 대체로 더 탄력적으로 나옵니다 — 용량은 하루 단위가 아니라 달 단위로 조정되기 때문입니다.`,
     elasticityTooShort: (min: number) =>
       `온전히 덮인 기간이 최소 ${min}개 필요합니다. 더 짧아도 기울기는 나오고, 진짜 결과와 똑같이 그럴듯해 보입니다.`,
     elasticityUnavailable:

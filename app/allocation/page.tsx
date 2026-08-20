@@ -230,6 +230,7 @@ export default async function AllocationPage({
                     t.allocation.unallocatedSplit(
                       fmt.currency(mapped.untaggedCost),
                       fmt.currency(mapped.unmappedCost),
+                      noun,
                     )
                   : t.allocation.unallocatedNoTag(fmt.percent(unallocatedShare), noun)}
             </span>
@@ -297,7 +298,7 @@ export default async function AllocationPage({
       {mapped && mapped.unmappedValues.length > 0 ? (
         <Card
           title={t.allocation.unmappedTitle}
-          subtitle={t.allocation.unmappedSub(fmt.currency(mapped.unmappedCost))}
+          subtitle={t.allocation.unmappedSub(fmt.currency(mapped.unmappedCost), noun)}
         >
           <div className="table-wrap">
             <table className="data">

@@ -229,7 +229,7 @@ export const en = {
   allocation: {
     title: 'Allocation',
     description:
-      'Showback grouped directly on the tag value. Untagged cost is shown, never quietly spread — the gap is the tagging backlog, and hiding it removes the only reason anyone would close it.',
+      'Showback grouped by tag or by account. Cost with no owner is shown, never quietly spread — the gap is the backlog, and hiding it removes the only reason anyone would close it.',
     allocateBy: 'Allocate by',
     sharedCost: 'Shared cost',
     tagTeam: 'Team',
@@ -253,15 +253,21 @@ export const en = {
     ownersFoot: (noun: string) => `distinct ${noun} values`,
     reconcile: (total: string) =>
       `Whatever the strategy, attributed plus unallocated always equals ${total} — the numbers reconcile to the invoice by construction.`,
-    unallocatedSplit: (untagged: string, unmapped: string) =>
-      `${untagged} untagged · ${unmapped} tagged but unmapped — two different fixes`,
+    // Both halves take the grouping noun, because this screen groups by account
+    // as well as by tag now and "tagged but unmapped" is simply false for an
+    // account id — nobody tagged it and nobody could.
+    unallocatedSplit: (untagged: string, unmapped: string, noun: string) =>
+      `${untagged} with no ${noun} · ${unmapped} unmapped — two different fixes`,
     mappingActive: 'Org mapping is active.',
     mappingActiveBody: (rules: number) =>
       `${rules} rules resolve tag values to entities as of each charge date, so a team that renamed stays one row and a reorg does not rewrite the months before it.`,
     mappingMalformed: 'The org mapping file could not be read.',
     unmappedTitle: 'Values with no mapping',
-    unmappedSub: (cost: string) =>
-      `${cost} is tagged but belongs to nobody the org chart knows. This is a different problem from untagged cost: the resource has an owner written on it, and the mapping has not caught up.`,
+    // No article before an interpolated noun: "a account" and "a environment"
+    // are both reachable, and the article cannot agree with a word chosen at
+    // runtime. Same reason the Korean strings write `이(가)`.
+    unmappedSub: (cost: string, noun: string) =>
+      `${cost} carries ${noun} values the org chart does not know. This is a different problem from cost carrying no ${noun} at all: the charge already says who ran it, and the mapping has not caught up.`,
     colValue: (noun: string) => `${noun} value`,
     wasteTitle: 'Commitment nobody used, by who benefited',
     wasteSub: (pool: string) =>
@@ -277,7 +283,7 @@ export const en = {
       'Rolled up through the mapping in force on each charge, not through today’s org chart.',
     caveatTitle: (noun: string) => `Grouping is on the raw ${noun} tag.`,
     caveatBody: (noun: string) =>
-      `If a ${noun} is renamed, historical figures here move with it — a reorg silently rewrites the past. An effective-dated org mapping is what fixes that; none is configured.`,
+      `If the ${noun} is renamed, historical figures here move with it — a reorg silently rewrites the past. An effective-dated org mapping is what fixes that; none is configured.`,
     // An account id does not rename, so the caveat above does not apply to it.
     // What is wrong without a mapping is different and worth saying instead of
     // repeating a warning that is false here.
@@ -286,7 +292,7 @@ export const en = {
       'Twelve digits is not an owner. An account rule in the org mapping gives each one a name and a department, and unlike a tag value the id cannot drift out from under it.',
     byTagTitle: (noun: string) => `Cost by ${noun}`,
     byTagSub: (metric: string, start: string, end: string) => `${metric}, ${start} to ${end}.`,
-    emptyBar: (noun: string) => `No charge in this period is attributed to a ${noun}.`,
+    emptyBar: (noun: string) => `No charge in this period is attributed to any ${noun}.`,
     breakdownTitle: 'Breakdown',
     breakdownSub: 'Direct attribution versus assigned shared cost.',
     colOwner: 'Owner',
