@@ -629,6 +629,49 @@ Not shipped:
 - **A CMDB importer.** The format takes a CSV, which is what a CMDB exports, but
   the columns have to be renamed by hand. That may be all this ever needs.
 
+### M10 — Authentication ✅ complete · SSO, two roles
+
+Not on this list until it shipped, which is itself the finding: §4 recorded a
+default deployment publishing an organization's cloud spend to whoever could
+reach the URL, and no milestone owned it. It was a live exposure, not a future
+cost, so it went ahead of the three items above it.
+
+Shipped:
+
+- **OIDC authorization code + PKCE**, in the application rather than behind a
+  trusted proxy header. Header trust was cheaper and was rejected: three deploy
+  targets means three proxies to document, and anything reaching the app without
+  traversing the proxy makes `X-Forwarded-Email` whatever the caller says it is.
+  Reasoning in [ADR-0009](docs/adr/0009-authentication.md).
+- **Session as a signed cookie, not a row**, so the project keeps its
+  no-database property and gains multi-container deployment for free.
+- **Two roles, split on mutation rather than sensitivity.** `viewer` reads every
+  screen — a FinOps tool that hides spend from the engineers producing it has
+  defeated its own argument. `admin` may change what the deployment points at,
+  and deliberately gates nothing that ships yet: the role is assigned before the
+  screen that needs it, rather than a settings UI arriving and needing a role
+  invented under time pressure.
+- **Partial configuration denies every request with a 503 naming the missing
+  variable.** The state an operator actually reaches is "I set three of the
+  four", and reading that as "no OIDC" would publish the bill because of a typo.
+- **Basic auth stays, with a second job.** Configured alongside OIDC it is the
+  non-browser path: an MCP client and the `/api/digest` scheduler cannot complete
+  a redirect flow.
+- **Verified end to end against a local issuer, not only in units** — the IdP
+  confirmed the PKCE challenge, a forged `state` was refused, a replayed
+  authorization code was refused, and a tampered session cookie bounced to login.
+
+Not shipped:
+
+- **Audit.** `currentPrincipal()` now returns a person, so "who read the bill" is
+  answerable and nothing records it. Needs a sink, and a sink is storage.
+- **Per-team scoping.** Every viewer sees every team's costs. It is a filter on
+  every query in the product, and one that fails open shows one team another's
+  bill while looking correct.
+- **Individual session revocation.** By design (ADR-0009): a signed cookie is not
+  a row. Removing someone at the IdP stops a *new* session; the one in their
+  browser lives out its TTL.
+
 ## 8. Testing Strategy
 
 | Layer | Tool | Bar |

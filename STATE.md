@@ -7,7 +7,7 @@ Keep it honest even when that is unflattering: the value of this file is that it
 can be trusted without re-reading the code. Update it whenever a milestone
 closes, a decision changes, or a known gap opens or closes.
 
-**Last updated:** 2026-08-19 · commit `a1f44f6`+
+**Last updated:** 2026-08-20 · commit `8ff65e4`+
 
 ---
 
@@ -148,6 +148,34 @@ than presenting the figure as complete. This is why the non-renewal impact reads
 $257/month against the report's ~$620 — the reservation half is missing, not
 wrong.
 
+### M8 verified against account 571279452153 on 2026-08-20
+
+Cost Optimization Hub turned out to be enrolled already (`Active`, since
+2025-09-09), so the 24-hour opt-in wait in §3 never applied. The adapter and the
+screen were both pointed at the real account, not only at the mocked client:
+
+| | |
+| --- | --- |
+| Raw recommendations returned | 27 |
+| Dropped as rate optimization | 6 — 4 RDS RI, 1 ElastiCache RI, 1 Compute SP |
+| Dropped as zero-savings | 4 ECS services (see §3) |
+| **Reported** | **17 resources · $202.55/month** |
+| Quick wins | 3 · $160.39/month |
+| Largest single item | Aurora Standard → I/O-Optimized, $156.59/month, Low effort, reversible |
+
+The purchase recommendations being dropped is the design working: the same call
+returns them, and the Commitments screen already reports those dollars. **Cost:
+$0** — the Hub is free, so this verification touched no API budget.
+
+**Known API inconsistency:** the Aurora record returns
+`estimatedMonthlySavings: 156.586`, `estimatedMonthlyCost: 350.756` and
+`estimatedSavingsPercentage: 81` in one response — 44.6% by division. Every other
+record's percentage equals savings ÷ cost. The adapter carries `savingsRate`
+through as AWS reports it, and **no screen renders it**, so nothing contradicts
+itself today. It would the moment that field reached a page, and the seeded store
+derives `monthlySavings` from `cost × savingsRate`, so seed data can never
+disagree and can never surface it.
+
 **Not verified end-to-end:** no ECS, EKS, or EC2 stack has been deployed. Those
 templates pass `cfn-lint` and nothing more.
 
@@ -161,8 +189,7 @@ tense and it read as shipped.
 | Gap | Milestone | Consequence today |
 | --- | --- | --- |
 | **Recommendation lifecycle (acknowledge / snooze / dismiss)** | M8, unbuilt | The one thing in this project that genuinely needs writable state: "we looked at this and decided not to" is not derivable from anything. Recommendations are listed and forgotten, and a rejected one reappears every week looking new |
-| Cost Optimization Hub needs an explicit opt-in | M8 | Free, and effective within 24 hours. Until then the screen says it was never asked, rather than showing an empty list that reads as a clean estate |
-| The live optimization path is unverified against a real account | M8 | Every test runs against a mocked client. The adapter has never been pointed at an enrolled account |
+| Zero-savings recommendations are dropped, including real ones | M8 | `estimatedMonthlySavings <= 0` is filtered as noise. Account 571279452153 returns four ECS services where Compute Optimizer recommends halving 512 vCPU/1024 MB to 256/512 and prices the saving at **$0** — so four genuine rightsizings are absent, and the resource count excludes them. Understatement, not error; the alternative is $0 rows on a page about saving money |
 | **No audit of who read what** | M10, unbuilt | `currentPrincipal()` now returns a person, so the question is answerable — nothing records it. Needs a sink, which is the storage decision this project keeps deferring |
 | Sessions cannot be revoked individually | M10, by design | The session is a signed cookie, not a row (ADR-0009). Removing someone at the IdP stops a *new* session; the one in their browser lives out its TTL. Levers are `FINOPS_SESSION_TTL_HOURS` and rotating the signing secret, which signs everyone out |
 | Per-team scoping | M10, deferred | Every viewer sees every team's costs. A filter on every query in the product, and one that fails open shows one team another's bill while looking correct |
@@ -296,6 +323,11 @@ The acknowledge/snooze/dismiss lifecycle is the one remaining thing in this
 project that genuinely needs a writable store, and it is in §3 rather than
 implied.
 
+**M8's live path was verified on 2026-08-20** and the figures are in §2. Two §3
+rows closed with it — the Hub was already enrolled, and the adapter had never
+been pointed at an enrolled account. It found one defect the mocks could not
+(§9, the quick-wins caption) and one understatement that is now a §3 row.
+
 **M9 shipped (2026-08-19), and needed no database.** The note that it required
 the project's first writable state was wrong: a digest for a named period is a
 pure function of that period, so the schedule is the only state. `/api/digest`
@@ -347,9 +379,9 @@ says so.
 
 Self-hosting changes that balance but does not remove it. A container behind a
 VPN or an internal load balancer is genuinely lower-risk than a public Vercel
-domain, and `FINOPS_AUTH_MODE=external` now lets an operator say so. What has not
-changed is that there are still no users, no roles, and no audit — so a settings
-UI remains blocked either way.
+domain, and `FINOPS_AUTH_MODE=external` now lets an operator say so. There are
+users and roles now; what is still missing is audit — so a settings UI is no
+longer blocked on identity, only on the storage that an audit sink also needs.
 
 ---
 
@@ -442,6 +474,7 @@ running something rather than by reading it.
 
 | Quick wins ranked by effort tier before savings | Which put a $10 very-low-effort item above a $5,000 low-effort one. Effort is the filter, not the sort: everything past the filter is already quick, and among quick things the useful order is what they are worth. The seeded page listed ten Delete rows before the change and a mix of Delete, Stop and Rightsize after it. |
 | The same IAM block, pasted into two templates at two indentations | `cfn-lint` refused the second file outright. The templates nest their policy statements differently, and a patch written against one is not valid in the other — which is the entire reason that check runs on every file rather than on a representative one. |
+| The quick-wins caption still described the sort that was rejected | The row above this one records changing that sort from effort-first to savings-first. `quickWins()` was changed; the sentence under the card heading was not, in either dictionary — it still read "Ranked by effort before savings on purpose", and carried the justification for the behaviour that had just been removed. Against the live account the list reads $157 → $3.66 → $0.14 while the caption claims it is ordered by effort. Nothing failed: the copy is a string, the sort is a comparator, and no test relates them. Found by rendering the page against a real account and reading the card, which is also the only way it could have been. |
 
 **Found by reading, not by running.** The five above came from checking this
 codebase against two outside accounts of FinOps practice — [우아한형제들](https://techblog.woowahan.com/22855/)

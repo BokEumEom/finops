@@ -573,7 +573,7 @@ export const en = {
     affectedFoot: 'with at least one recommendation',
     quickWinsTitle: 'Quick wins',
     quickWinsSub:
-      'Low or very low effort, and reversible. Ranked by effort before savings on purpose: a list whose first item nobody takes is a list nobody reads twice.',
+      'Low or very low effort, and reversible. Effort is the filter, not the sort — everything that reaches this list is already quick, so the order is what each one is worth.',
     byActionTitle: 'By action',
     byActionSub: 'Delete and Stop are capacity nothing is using. The rest are judgements about size.',
     tableTitle: 'All recommendations',
