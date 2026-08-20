@@ -1,14 +1,37 @@
-import { SHARED_COST_STRATEGIES, allocate, applyMapping, type SharedCostStrategy } from '@finops/core'
+import {
+  SHARED_COST_STRATEGIES,
+  allocate,
+  applyMapping,
+  type MatchKind,
+  type SharedCostStrategy,
+} from '@finops/core'
 import { BarList } from '@/components/chart/BarList'
 import { Card, PageHead } from '@/components/ui/Card'
 import { FilterBar } from '@/components/ui/FilterBar'
 import { StatTile } from '@/components/ui/StatTile'
+import { costByAccount } from '@/lib/allocation-source'
 import { buildColorScale } from '@/lib/colors'
 import { readOrgMapping } from '@/lib/mapping-source'
 import { getPageContext, type SearchParams } from '@/lib/page-data'
 import { getSource } from '@/lib/source'
 
-const TAG_KEYS = ['team', 'service', 'env'] as const
+/**
+ * What a charge can be attributed by.
+ *
+ * Three tag keys and the account it was billed to. The account is not a tag and
+ * never was — `resolveEntity` has accepted an `account` rule since M7 shipped
+ * and nothing passed one, so the mapping file could describe an ownership model
+ * no screen could show. It is also the grouping most organizations allocate by
+ * *first*, because it needs nobody to have tagged anything.
+ */
+const GROUPINGS = ['team', 'service', 'env', 'account'] as const
+
+type Grouping = (typeof GROUPINGS)[number]
+
+/** An account rule matches the id itself, so it carries no tag key. */
+function matchFor(grouping: Grouping): MatchKind {
+  return grouping === 'account' ? 'account' : 'tag'
+}
 
 function isStrategy(value: string | undefined): value is SharedCostStrategy {
   return SHARED_COST_STRATEGIES.some((s) => s.id === value)
@@ -35,22 +58,36 @@ export default async function AllocationPage({
     proportional: { label: t.allocation.strategyProportional, description: t.allocation.strategyProportionalDesc },
     even: { label: t.allocation.strategyEven, description: t.allocation.strategyEvenDesc },
   }
-  const tagLabels: Record<(typeof TAG_KEYS)[number], string> = {
+  const groupLabels: Record<Grouping, string> = {
     team: t.allocation.tagTeam,
     service: t.allocation.tagService,
     env: t.allocation.tagEnv,
+    account: t.allocation.tagAccount,
+  }
+  // Lowercase, for the sentences. `noun` and `label` are the same word in
+  // Korean and different in English, which is exactly why they are two keys.
+  const groupNouns: Record<Grouping, string> = {
+    team: t.allocation.nounTeam,
+    service: t.allocation.nounService,
+    env: t.allocation.nounEnv,
+    account: t.allocation.nounAccount,
   }
 
-  const tagKeyParam = typeof params['tag'] === 'string' ? params['tag'] : undefined
-  const tagKey = (TAG_KEYS as readonly string[]).includes(tagKeyParam ?? '')
-    ? (tagKeyParam as (typeof TAG_KEYS)[number])
+  const groupingParam = typeof params['tag'] === 'string' ? params['tag'] : undefined
+  const grouping = (GROUPINGS as readonly string[]).includes(groupingParam ?? '')
+    ? (groupingParam as Grouping)
     : 'team'
+  const match = matchFor(grouping)
+  const noun = groupNouns[grouping]
 
   const strategyParam = typeof params['split'] === 'string' ? params['split'] : undefined
   const strategy: SharedCostStrategy = isStrategy(strategyParam) ? strategyParam : 'unallocated'
 
+  const source = getSource()
   const [rows, mapping] = await Promise.all([
-    getSource().queryCostsByTag(range, metric, tagKey, 'monthly'),
+    match === 'account'
+      ? costByAccount(source, range, metric)
+      : source.queryCostsByTag(range, metric, grouping, 'monthly'),
     readOrgMapping(),
   ])
 
@@ -62,7 +99,9 @@ export default async function AllocationPage({
    * resolves to a stable entity as of the charge date — so a team that renamed
    * stays one row, and a reorg does not rewrite the months before it.
    */
-  const mapped = mapping.ok ? applyMapping(rows, mapping.rules, { key: tagKey }) : undefined
+  const mapped = mapping.ok
+    ? applyMapping(rows, mapping.rules, { key: match === 'account' ? '' : grouping, match })
+    : undefined
 
   const result = allocate(
     mapped?.inputs ?? rows.map((r) => ({ key: r.groupValue, cost: r.cost })),
@@ -97,8 +136,8 @@ export default async function AllocationPage({
           {
             param: 'tag',
             label: t.allocation.allocateBy,
-            value: tagKey,
-            options: TAG_KEYS.map((key) => ({ value: key, label: tagLabels[key] })),
+            value: grouping,
+            options: GROUPINGS.map((key) => ({ value: key, label: groupLabels[key] })),
           },
           {
             param: 'split',
@@ -137,14 +176,14 @@ export default async function AllocationPage({
                       fmt.currency(mapped.untaggedCost),
                       fmt.currency(mapped.unmappedCost),
                     )
-                  : t.allocation.unallocatedNoTag(fmt.percent(unallocatedShare), tagKey)}
+                  : t.allocation.unallocatedNoTag(fmt.percent(unallocatedShare), noun)}
             </span>
           }
         />
         <StatTile
           label={t.allocation.owners}
           value={fmt.count(result.lines.length)}
-          foot={<span>{t.allocation.ownersFoot(tagKey)}</span>}
+          foot={<span>{t.allocation.ownersFoot(noun)}</span>}
         />
       </div>
 
@@ -182,9 +221,20 @@ export default async function AllocationPage({
           </span>
           <p style={{ margin: 0 }}>
             <strong>
-              {mapping.malformed ? t.allocation.mappingMalformed : t.allocation.caveatTitle(tagKey)}
+              {mapping.malformed
+                ? t.allocation.mappingMalformed
+                : match === 'account'
+                  ? t.allocation.caveatAccountTitle
+                  : t.allocation.caveatTitle(noun)}
             </strong>{' '}
-            {mapping.malformed ? mapping.reason : t.allocation.caveatBody(tagKey)}
+            {/* An account id does not rename, so the rename warning is simply
+                false when grouping by account. Repeating it anyway is how a
+                caveat stops being read. */}
+            {mapping.malformed
+              ? mapping.reason
+              : match === 'account'
+                ? t.allocation.caveatAccountBody
+                : t.allocation.caveatBody(noun)}
           </p>
         </div>
       )}
@@ -198,7 +248,7 @@ export default async function AllocationPage({
             <table className="data">
               <thead>
                 <tr>
-                  <th scope="col">{t.allocation.colValue(tagKey)}</th>
+                  <th scope="col">{t.allocation.colValue(noun)}</th>
                   <th scope="col" style={{ textAlign: 'right' }}>{t.common.total}</th>
                 </tr>
               </thead>
@@ -227,14 +277,14 @@ export default async function AllocationPage({
               color: colorFor(department),
               note: fmt.percent(result.total > 0 ? cost / result.total : 0, 0),
             }))}
-            emptyMessage={t.allocation.emptyBar(tagKey)}
+            emptyMessage={t.allocation.emptyBar(noun)}
           />
         </Card>
       ) : null}
 
       <div className="grid grid-2">
         <Card
-          title={t.allocation.byTagTitle(tagKey)}
+          title={t.allocation.byTagTitle(noun)}
           subtitle={t.allocation.byTagSub(metricLabel, range.start, range.end)}
         >
           <BarList
@@ -249,7 +299,7 @@ export default async function AllocationPage({
               // a percentage computed over only the charted rows would not.
               note: fmt.percent(line.share, 0),
             }))}
-            emptyMessage={t.allocation.emptyBar(tagKey)}
+            emptyMessage={t.allocation.emptyBar(noun)}
           />
         </Card>
 

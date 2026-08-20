@@ -1,4 +1,4 @@
-import { TEAMS } from './catalog'
+import { ACCOUNTS, TEAMS } from './catalog'
 import { RENAME } from './series'
 
 /**
@@ -14,10 +14,30 @@ import { RENAME } from './series'
  *  2. **A gap.** One team is left out, so the "tag values with no mapping" list
  *     has something in it. Org charts always lag reality, and a screen that only
  *     ever shows an empty backlog teaches nobody to check it.
+ *  3. **Account rules.** Two accounts resolving to one owner, which is the thing
+ *     an account rule does that a tag cannot: consolidate. `acme-legacy` is left
+ *     out — the account nobody owns is exactly the row the unmapped list exists
+ *     to surface, and on the account dimension it is the whole demonstration.
  */
 
 /** Left out on purpose, to populate the unmapped backlog. */
 const UNMAPPED_TEAM = 'dataeng'
+
+/** Same reason, on the account dimension. See the catalog note beside it. */
+const UNMAPPED_ACCOUNT = 'acme-legacy'
+
+/**
+ * Which owner each account rolls up to.
+ *
+ * Deliberately many-to-one: production and staging are one platform with two
+ * accounts, and a report that lists them separately is describing AWS rather
+ * than the organization.
+ */
+const ACCOUNT_OWNERS: Record<string, { entity: string; label: string; department: string }> = {
+  'acme-prod': { entity: 'delivery-platform', label: 'Delivery Platform', department: 'Platform' },
+  'acme-staging': { entity: 'delivery-platform', label: 'Delivery Platform', department: 'Platform' },
+  'acme-data-platform': { entity: 'data-platform', label: 'Data Platform', department: 'Product' },
+}
 
 /** The day before the rename takes effect; `to` is inclusive. */
 function dayBefore(iso: string): string {
@@ -41,6 +61,17 @@ export function buildOrgMappingCsv(): string {
     }
 
     rows.push(`tag,team,${team.id},${team.id},${team.name},${team.department},,`)
+  }
+
+  // The account column is the id, not the name — `costByAccount` groups on
+  // `SubAccountId` because that is the identifier that cannot drift, which is
+  // the same argument the entity indirection makes one level up.
+  for (const account of ACCOUNTS) {
+    if (account.name === UNMAPPED_ACCOUNT) continue
+    const owner = ACCOUNT_OWNERS[account.name]
+    if (owner === undefined) continue
+
+    rows.push(`account,,${account.id},${owner.entity},${owner.label},${owner.department},,`)
   }
 
   return [header, ...rows].join('\n') + '\n'

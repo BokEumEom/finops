@@ -235,14 +235,22 @@ export const en = {
     tagTeam: 'Team',
     tagService: 'Service',
     tagEnv: 'Environment',
+    tagAccount: 'Account',
+    // Lowercase, and separate from the labels above, because these go inside
+    // sentences. "26% has no Team" reads as a proper noun; "26% has no team"
+    // reads as the fact it is.
+    nounTeam: 'team',
+    nounService: 'service',
+    nounEnv: 'environment',
+    nounAccount: 'account',
     totalLabel: (metric: string) => `Total ${metric}`,
     attributed: 'Attributed',
     attributedFoot: (share: string) => `${share} of the total`,
     unallocated: 'Unallocated',
-    unallocatedNoTag: (share: string, tag: string) => `${share} carries no ${tag} tag`,
+    unallocatedNoTag: (share: string, noun: string) => `${share} has no ${noun}`,
     unallocatedSpread: (owners: number) => `spread across ${owners} owners`,
     owners: 'Owners',
-    ownersFoot: (tag: string) => `distinct ${tag} values`,
+    ownersFoot: (noun: string) => `distinct ${noun} values`,
     reconcile: (total: string) =>
       `Whatever the strategy, attributed plus unallocated always equals ${total} — the numbers reconcile to the invoice by construction.`,
     unallocatedSplit: (untagged: string, unmapped: string) =>
@@ -251,19 +259,25 @@ export const en = {
     mappingActiveBody: (rules: number) =>
       `${rules} rules resolve tag values to entities as of each charge date, so a team that renamed stays one row and a reorg does not rewrite the months before it.`,
     mappingMalformed: 'The org mapping file could not be read.',
-    unmappedTitle: 'Tag values with no mapping',
+    unmappedTitle: 'Values with no mapping',
     unmappedSub: (cost: string) =>
       `${cost} is tagged but belongs to nobody the org chart knows. This is a different problem from untagged cost: the resource has an owner written on it, and the mapping has not caught up.`,
-    colValue: (tag: string) => `${tag} value`,
+    colValue: (noun: string) => `${noun} value`,
     byDepartmentTitle: 'By department',
     byDepartmentSub:
       'Rolled up through the mapping in force on each charge, not through today’s org chart.',
-    caveatTitle: (tag: string) => `Grouping is on the raw ${tag} tag.`,
-    caveatBody: (tag: string) =>
-      `If a ${tag} is renamed, historical figures here move with it — a reorg silently rewrites the past. Keeping organizational structure in a separate, effective-dated mapping is what fixes that, and it is not built yet (M7).`,
-    byTagTitle: (tag: string) => `Cost by ${tag}`,
+    caveatTitle: (noun: string) => `Grouping is on the raw ${noun} tag.`,
+    caveatBody: (noun: string) =>
+      `If a ${noun} is renamed, historical figures here move with it — a reorg silently rewrites the past. An effective-dated org mapping is what fixes that; none is configured.`,
+    // An account id does not rename, so the caveat above does not apply to it.
+    // What is wrong without a mapping is different and worth saying instead of
+    // repeating a warning that is false here.
+    caveatAccountTitle: 'Grouping is on the raw account id.',
+    caveatAccountBody:
+      'Twelve digits is not an owner. An account rule in the org mapping gives each one a name and a department, and unlike a tag value the id cannot drift out from under it.',
+    byTagTitle: (noun: string) => `Cost by ${noun}`,
     byTagSub: (metric: string, start: string, end: string) => `${metric}, ${start} to ${end}.`,
-    emptyBar: (tag: string) => `No charge in this period carries a ${tag} tag.`,
+    emptyBar: (noun: string) => `No charge in this period is attributed to a ${noun}.`,
     breakdownTitle: 'Breakdown',
     breakdownSub: 'Direct attribution versus assigned shared cost.',
     colOwner: 'Owner',
