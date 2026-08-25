@@ -41,7 +41,7 @@ jobs:
       # it called Cost Explorer during the build and failed in any environment
       # without credentials. Seed-mode builds never exercised that path.
       - name: Build without the seed dataset
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           build-args: FINOPS_AWS_ENABLED=true
@@ -51,7 +51,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Build the seeded demo image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           tags: finops-dashboard:seed
